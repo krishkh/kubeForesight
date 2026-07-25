@@ -3,6 +3,13 @@
 public/dataset/synthetic/
 
 # Python
+.venv/
 __pycache__/
 *.pyc
+*.egg-info/
 .pytest_cache/
+
+# Generated POC artifacts
+artifacts/models/
+artifacts/window_features.csv
+artifacts/reports/predictions.csv
