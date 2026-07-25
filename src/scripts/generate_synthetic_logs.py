@@ -114,3 +114,25 @@ def schedule_episodes(num_episodes, categories, sim_duration_s, rng,
             "recovery_end_s": recovery_end_s,
         })
     return episodes
+
+
+def phase_at_time(now_s, episodes):
+    # "event" is the exact scheduled instant, not a range — Task 7 injects
+    # a terminal row at precisely ep["event_time_s"] rather than relying on
+    # a jittered tick to cross it, so ground truth and emitted rows agree
+    # exactly on timing.
+    for ep in episodes:
+        if now_s == ep["event_time_s"]:
+            return "event", ep
+        if ep["precursor_start_s"] <= now_s < ep["event_time_s"]:
+            return "precursor", ep
+        if ep["event_time_s"] < now_s <= ep["recovery_end_s"]:
+            return "recovery", ep
+    return "normal", None
+
+
+def precursor_progress(now_s, episode):
+    span = episode["event_time_s"] - episode["precursor_start_s"]
+    if span <= 0:
+        return 1.0
+    return max(0.0, min(1.0, (now_s - episode["precursor_start_s"]) / span))

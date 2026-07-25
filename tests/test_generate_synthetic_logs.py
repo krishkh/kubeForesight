@@ -2,7 +2,20 @@ import random
 
 import pytest
 
-from generate_synthetic_logs import CATEGORIES, PROFILES, schedule_episodes
+from generate_synthetic_logs import (
+    CATEGORIES,
+    PROFILES,
+    schedule_episodes,
+    phase_at_time,
+    precursor_progress,
+)
+
+EXAMPLE_EPISODE = {
+    "category": "OOM_KILL_RISK",
+    "precursor_start_s": 100.0,
+    "event_time_s": 200.0,
+    "recovery_end_s": 220.0,
+}
 
 
 def test_categories_has_four_risk_classes():
@@ -125,3 +138,57 @@ def test_schedule_episodes_rejects_duration_too_short_for_requested_episodes():
     # i.e. sim_duration_s > 5100s; 3600s is deliberately too short
     with pytest.raises(ValueError):
         schedule_episodes(4, CATEGORIES, sim_duration_s=3600.0, rng=random.Random(0))
+
+
+def test_phase_at_time_normal_before_precursor():
+    phase, ep = phase_at_time(50.0, [EXAMPLE_EPISODE])
+    assert phase == "normal"
+    assert ep is None
+
+
+def test_phase_at_time_precursor_inside_window():
+    phase, ep = phase_at_time(150.0, [EXAMPLE_EPISODE])
+    assert phase == "precursor"
+    assert ep is EXAMPLE_EPISODE
+
+
+def test_phase_at_time_event_at_exact_instant():
+    phase, ep = phase_at_time(200.0, [EXAMPLE_EPISODE])
+    assert phase == "event"
+    assert ep is EXAMPLE_EPISODE
+
+
+def test_phase_at_time_just_before_event_is_still_precursor():
+    phase, ep = phase_at_time(199.999, [EXAMPLE_EPISODE])
+    assert phase == "precursor"
+
+
+def test_phase_at_time_just_after_event_is_recovery_not_event():
+    phase, ep = phase_at_time(200.001, [EXAMPLE_EPISODE])
+    assert phase == "recovery"
+
+
+def test_phase_at_time_recovery_after_event():
+    phase, ep = phase_at_time(210.0, [EXAMPLE_EPISODE])
+    assert phase == "recovery"
+    assert ep is EXAMPLE_EPISODE
+
+
+def test_phase_at_time_recovery_boundary_inclusive():
+    phase, ep = phase_at_time(220.0, [EXAMPLE_EPISODE])
+    assert phase == "recovery"
+
+
+def test_phase_at_time_normal_after_recovery_ends():
+    phase, ep = phase_at_time(230.0, [EXAMPLE_EPISODE])
+    assert phase == "normal"
+    assert ep is None
+
+
+def test_precursor_progress_interpolates_and_clips():
+    ep = {"precursor_start_s": 100.0, "event_time_s": 200.0}
+    assert precursor_progress(100.0, ep) == 0.0
+    assert precursor_progress(150.0, ep) == 0.5
+    assert precursor_progress(200.0, ep) == 1.0
+    assert precursor_progress(50.0, ep) == 0.0
+    assert precursor_progress(250.0, ep) == 1.0
