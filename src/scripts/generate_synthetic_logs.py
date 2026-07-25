@@ -136,3 +136,70 @@ def precursor_progress(now_s, episode):
     if span <= 0:
         return 1.0
     return max(0.0, min(1.0, (now_s - episode["precursor_start_s"]) / span))
+
+
+def interpolate_ramp(baseline, target, progress, rng, noise_frac=0.03):
+    progress = max(0.0, min(1.0, progress))
+    value = baseline + (target - baseline) * progress
+    noise = rng.gauss(0, abs(baseline) * noise_frac) if baseline else 0.0
+    return value + noise
+
+
+def compute_metrics(phase, category, episode, now_s, profile, rng):
+    memory_baseline = profile["memory_baseline_bytes"]
+    memory_limit = profile["memory_limit_bytes"]
+    cpu_baseline = profile["cpu_baseline_millicores"]
+    cpu_limit = profile["cpu_limit_millicores"]
+    latency_baseline = profile["latency_baseline_ms"]
+
+    memory_bytes = interpolate_ramp(memory_baseline, memory_baseline, 0.0, rng)
+    cpu_millicores = interpolate_ramp(cpu_baseline, cpu_baseline, 0.0, rng)
+    latency_ms = interpolate_ramp(latency_baseline, latency_baseline, 0.0, rng)
+
+    if phase == "precursor":
+        progress = precursor_progress(now_s, episode)
+        if category == "OOM_KILL_RISK":
+            memory_bytes = interpolate_ramp(memory_baseline, memory_limit * 0.95, progress, rng)
+        elif category == "CPU_OVERLOAD_RISK":
+            cpu_millicores = interpolate_ramp(cpu_baseline, cpu_limit * 0.97, progress, rng)
+            latency_ms = interpolate_ramp(latency_baseline, latency_baseline * 4, progress, rng)
+        elif category == "PROBE_FAILURE_RISK":
+            latency_ms = interpolate_ramp(latency_baseline, latency_baseline * 8, progress, rng)
+        # CRASH_LOOP_RISK intentionally has no resource ramp — its signal
+        # lives in restarts/events/errors, not memory/cpu/latency (see
+        # docs/design/01-anomalies.md)
+    elif phase == "event":
+        if category == "OOM_KILL_RISK":
+            memory_bytes = memory_limit * 0.99
+        elif category == "CPU_OVERLOAD_RISK":
+            cpu_millicores = cpu_limit * 0.99
+            latency_ms = latency_baseline * 5
+        elif category == "PROBE_FAILURE_RISK":
+            latency_ms = latency_baseline * 10
+    # phase == "recovery" or "normal": values already set to baseline above
+
+    return {
+        "memory_bytes": max(0.0, memory_bytes),
+        "cpu_millicores": max(0.0, cpu_millicores),
+        "latency_ms": max(1.0, latency_ms),
+    }
+
+
+def schedule_restart_attempts(episode, initial_backoff_s=10.0, max_backoff_s=300.0):
+    # real Kubernetes CrashLoopBackOff doubles the restart delay each
+    # attempt (10s, 20s, 40s, 80s, 160s) and caps it (300s) — used only for
+    # CRASH_LOOP_RISK episodes; the caller decides when to call this.
+    start = episode["precursor_start_s"]
+    end = episode["event_time_s"]
+    attempts = []
+    t = start
+    backoff = initial_backoff_s
+    while t < end:
+        attempts.append(t)
+        t += backoff
+        backoff = min(backoff * 2, max_backoff_s)
+    return attempts
+
+
+def restart_count_at(now_s, restart_attempts):
+    return sum(1 for t in restart_attempts if t <= now_s)

@@ -8,6 +8,10 @@ from generate_synthetic_logs import (
     schedule_episodes,
     phase_at_time,
     precursor_progress,
+    interpolate_ramp,
+    compute_metrics,
+    schedule_restart_attempts,
+    restart_count_at,
 )
 
 EXAMPLE_EPISODE = {
@@ -192,3 +196,107 @@ def test_precursor_progress_interpolates_and_clips():
     assert precursor_progress(200.0, ep) == 1.0
     assert precursor_progress(50.0, ep) == 0.0
     assert precursor_progress(250.0, ep) == 1.0
+
+
+class ZeroRNG:
+    """Deterministic stand-in for random.Random — no noise, for exact-value tests."""
+    def gauss(self, mu, sigma):
+        return 0.0
+
+    def uniform(self, a, b):
+        return (a + b) / 2
+
+    def randint(self, a, b):
+        return (a + b) // 2
+
+    def choice(self, seq):
+        return seq[0]
+
+
+CHECKOUT_PROFILE = {
+    "name": "checkout-service",
+    "memory_baseline_bytes": 200 * 1024 * 1024,
+    "memory_limit_bytes": 512 * 1024 * 1024,
+    "cpu_baseline_millicores": 100,
+    "cpu_limit_millicores": 500,
+    "latency_baseline_ms": 150,
+}
+
+
+def test_interpolate_ramp_endpoints_and_midpoint():
+    assert interpolate_ramp(100.0, 200.0, 0.0, ZeroRNG()) == 100.0
+    assert interpolate_ramp(100.0, 200.0, 1.0, ZeroRNG()) == 200.0
+    assert interpolate_ramp(100.0, 200.0, 0.5, ZeroRNG()) == 150.0
+
+
+def test_interpolate_ramp_clips_progress_outside_zero_one():
+    assert interpolate_ramp(100.0, 200.0, -0.5, ZeroRNG()) == 100.0
+    assert interpolate_ramp(100.0, 200.0, 1.5, ZeroRNG()) == 200.0
+
+
+def test_compute_metrics_normal_phase_returns_baseline():
+    metrics = compute_metrics("normal", None, None, 0.0, CHECKOUT_PROFILE, ZeroRNG())
+    assert metrics["memory_bytes"] == pytest.approx(200 * 1024 * 1024)
+    assert metrics["cpu_millicores"] == pytest.approx(100)
+    assert metrics["latency_ms"] == pytest.approx(150)
+
+
+def test_compute_metrics_oom_precursor_ramps_memory_toward_limit():
+    ep = {"precursor_start_s": 100.0, "event_time_s": 200.0}
+    metrics = compute_metrics("precursor", "OOM_KILL_RISK", ep, 150.0, CHECKOUT_PROFILE, ZeroRNG())
+    # progress 0.5: baseline 209715200 -> target 536870912*0.95=510027366.4
+    assert metrics["memory_bytes"] == pytest.approx(359871283.2)
+    assert metrics["cpu_millicores"] == pytest.approx(100)  # unaffected
+
+
+def test_compute_metrics_oom_event_hits_near_limit():
+    ep = {"precursor_start_s": 100.0, "event_time_s": 200.0}
+    metrics = compute_metrics("event", "OOM_KILL_RISK", ep, 200.0, CHECKOUT_PROFILE, ZeroRNG())
+    assert metrics["memory_bytes"] == pytest.approx(512 * 1024 * 1024 * 0.99)
+
+
+def test_compute_metrics_cpu_overload_precursor_ramps_cpu_and_latency():
+    ep = {"precursor_start_s": 100.0, "event_time_s": 200.0}
+    metrics = compute_metrics("precursor", "CPU_OVERLOAD_RISK", ep, 150.0, CHECKOUT_PROFILE, ZeroRNG())
+    assert metrics["cpu_millicores"] == pytest.approx(292.5)  # 100 -> 500*0.97=485, midpoint
+    assert metrics["latency_ms"] == pytest.approx(375.0)  # 150 -> 150*4=600, midpoint
+
+
+def test_compute_metrics_probe_failure_precursor_ramps_latency_only():
+    ep = {"precursor_start_s": 100.0, "event_time_s": 200.0}
+    metrics = compute_metrics("precursor", "PROBE_FAILURE_RISK", ep, 150.0, CHECKOUT_PROFILE, ZeroRNG())
+    assert metrics["latency_ms"] == pytest.approx(675.0)  # 150 -> 150*8=1200, midpoint
+    assert metrics["memory_bytes"] == pytest.approx(200 * 1024 * 1024)  # unaffected
+
+
+def test_compute_metrics_crash_loop_precursor_does_not_ramp_resource_metrics():
+    ep = {"precursor_start_s": 100.0, "event_time_s": 200.0}
+    metrics = compute_metrics("precursor", "CRASH_LOOP_RISK", ep, 150.0, CHECKOUT_PROFILE, ZeroRNG())
+    assert metrics["memory_bytes"] == pytest.approx(200 * 1024 * 1024)
+    assert metrics["cpu_millicores"] == pytest.approx(100)
+    assert metrics["latency_ms"] == pytest.approx(150)
+
+
+def test_compute_metrics_recovery_phase_returns_to_baseline():
+    ep = {"precursor_start_s": 100.0, "event_time_s": 200.0}
+    metrics = compute_metrics("recovery", "OOM_KILL_RISK", ep, 210.0, CHECKOUT_PROFILE, ZeroRNG())
+    assert metrics["memory_bytes"] == pytest.approx(200 * 1024 * 1024)
+
+
+def test_schedule_restart_attempts_doubles_backoff_until_capped():
+    ep = {"precursor_start_s": 0.0, "event_time_s": 500.0}
+    attempts = schedule_restart_attempts(ep)
+    assert attempts == [0.0, 10.0, 30.0, 70.0, 150.0, 310.0]
+
+
+def test_restart_count_at_matches_attempt_boundaries():
+    ep = {"precursor_start_s": 0.0, "event_time_s": 500.0}
+    attempts = schedule_restart_attempts(ep)
+    assert restart_count_at(0.0, attempts) == 1
+    assert restart_count_at(9.0, attempts) == 1
+    assert restart_count_at(10.0, attempts) == 2
+    assert restart_count_at(69.0, attempts) == 3
+    assert restart_count_at(70.0, attempts) == 4
+    assert restart_count_at(309.0, attempts) == 5
+    assert restart_count_at(310.0, attempts) == 6
+    assert restart_count_at(499.0, attempts) == 6
