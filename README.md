@@ -1,5 +1,9 @@
 # Kubernetes Fault Prediction Using Log Anomaly Detection
 
+> **Setup and execution:** See [`SETUP.md`](SETUP.md) for complete Bash
+> commands to create the virtual environment, train the models, view results,
+> and start the FastAPI/Uvicorn demo.
+
 ## What this project is
 
 A system that watches Kubernetes application/cluster logs and predicts specific
@@ -152,3 +156,42 @@ Read `PLAN.md` for the current build status and concrete next steps. Read
 - `src/scripts/check_lead_time.py` — script that confirmed
   `k8s_app_logs_1000.csv` lacks usable precursor signal (see "The data"
   above) — the finding that drove the move to a synthetic generator.
+
+## Run the proof of concept
+
+Create and activate an isolated environment in PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+Generate data if `public/dataset/synthetic/` is absent:
+
+```powershell
+python src/scripts/generate_synthetic_logs.py `
+  --out-dir public/dataset/synthetic `
+  --sim-hours 48 `
+  --episodes-per-pod 4 `
+  --seed 42
+```
+
+Build windows, train, and evaluate:
+
+```powershell
+python src/scripts/build_features.py
+python src/scripts/train_poc.py --held-out-profile image-processor
+```
+
+Run the API:
+
+```powershell
+uvicorn api.main:app --app-dir src --reload
+```
+
+Open `http://127.0.0.1:8000/docs` for the interactive Swagger demo.
+Evaluation tables, confusion matrices, predictions, and lead-time results are
+written to `artifacts/reports/`. The generated dataset and binary model bundle
+are reproducible local artifacts and are intentionally ignored by Git.

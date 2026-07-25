@@ -82,31 +82,27 @@ Full spec, don't duplicate here:
    ```
    python src/scripts/generate_synthetic_logs.py --out-dir public/dataset/synthetic --sim-hours 48 --episodes-per-pod 4 --seed 42
    ```
-2. **Sanity-check the generator's real output** — run `check_lead_time.py`
-   against the generated `app_logs.csv` and the stronger statistical
-   validation (quartile WARN/ERROR trend, matched-normal-window comparison)
-   to confirm real build-up on the actual 48h dataset, not just the unit
-   tests' short synthetic runs. If it doesn't hold up, fix before moving on.
-3. **Labeling script** — keyword anchors (reused from `check_lead_time.py`)
-   + ground-truth cross-check for the 3 keyword-backed categories;
-   `ground_truth_episodes.csv` directly for `CPU_OVERLOAD_RISK`. Per
-   `docs/design/03-training-method.md` §Labeling.
-4. **Feature engineering script** — the full feature table in
-   `docs/design/03-training-method.md`: relative metrics (% of limit,
-   z-score, slope), event-reason counts, log-level ratios, severity-keyword
-   density, Drain3 template novelty (same-app auxiliary only).
-5. **Stage 1 — Isolation Forest**, trained on `NORMAL` windows from the 2
-   training profiles only.
-6. **Stage 2 — Random Forest + Logistic Regression baseline + naive
-   keyword-only baseline** (the third one exists specifically to show
-   whether the relative/event-based features actually generalize where
-   keyword/template ones don't).
-7. **Evaluation** — per-class precision/recall/F1 and lead time, run twice:
-   in-distribution (held-out time-split of training profiles) and
-   out-of-distribution (the profile never seen in training). Report both,
-   never collapsed into one number. Check against the success criteria in
-   `docs/design/04-classification-method.md`.
-8. **Only after 1–7 hold up:** repeat the exercise against a real local
+2. ~~Validate, label, and window the generated streams~~ **DONE** — 57,180
+   eligible 60s/30s-stride windows, including 851 positive-lead-time
+   precursor windows and no missing engineered feature values.
+3. ~~Build generalizable features~~ **DONE** — limit-relative resource
+   features, pod-baseline-relative memory/CPU/latency behavior, slopes,
+   severity ratios, generic keyword density, and Kubernetes Event counts.
+4. ~~Train Stage 1 and Stage 2~~ **DONE** — Isolation Forest trained only on
+   normal windows from `checkout-service` and `notification-worker`;
+   class-balanced Random Forest and Logistic Regression baseline trained
+   without access to the held-out `image-processor` profile.
+5. ~~Evaluate cross-profile behavior~~ **DONE (synthetic POC)** — held-out
+   two-stage macro F1 `0.838`; crash-loop recall `0.868`; probe-failure
+   recall `0.927`; all 12 held-out episodes received a correct alert with
+   positive lead time. Full tables are in `artifacts/reports/`.
+6. ~~Serve saved predictions~~ **DONE** — FastAPI/Uvicorn exposes
+   `/health`, `/model-info`, `/predict`, `/predict/batch`, and Swagger
+   documentation at `/docs`.
+7. **Synopsis preparation:** use the architecture, held-out metrics,
+   confusion matrix, lead-time table, and Swagger responses while clearly
+   identifying the results as synthetic.
+8. **Next validation milestone:** repeat the exercise against a real local
    cluster (kind/minikube) with real chaos-engineering-induced faults
    (memory-leak container, bad liveness probe, CPU-spin container),
    replacing one synthetic profile with a genuinely real one, same
@@ -128,12 +124,12 @@ Full spec, don't duplicate here:
    a bigger real dataset.**
 3. ~~Precursor lookback window size?~~ **Resolved: 60s window / 30s stride,
    viable now that density is fixed. See `docs/design/03-training-method.md`.**
-4. ~~Build the fault-injection generator now or later?~~ **Resolved: now —
-   in progress, this file's current step 1.**
-5. **New, not yet resolved:** are 3 synthetic profiles enough to make the
-   out-of-distribution test meaningful, or does it need more/more-different
-   profiles before the held-out result means anything? Revisit after step 7
-   produces a first real number.
+4. ~~Build the fault-injection generator now or later?~~ **Resolved and
+   completed.**
+5. **Are 3 synthetic profiles enough?** **Resolved for the first POC only:**
+   enough to exercise a strict held-out-profile evaluation, but not enough
+   to support a broad production generalization claim. Add more synthetic
+   diversity and a real cluster profile after the synopsis.
 
 ---
 
@@ -147,6 +143,13 @@ Full spec, don't duplicate here:
 - `docs/design/` — full spec (see §3).
 - `src/scripts/generate_synthetic_logs.py` — built, tested (76 unit tests
   in `tests/test_generate_synthetic_logs.py`), step 1 done.
+- `src/modules/` — reusable loading, labeling, feature, modeling,
+  evaluation, artifact, and inference modules.
+- `src/scripts/build_features.py` and `src/scripts/train_poc.py` — thin POC
+  command-line entry points.
+- `src/api/` — FastAPI/Uvicorn inference service.
+- `artifacts/reports/` — compact POC metrics, confusion matrices, lead-time
+  results, and synopsis-ready summary.
 - `Kubernetes_Fault_Prediction_Synopsis.docx` — academic writeup (background,
   literature review, math formulation, hardware/software requirements).
   Context only, not a build guide.
