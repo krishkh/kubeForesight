@@ -1,5 +1,5 @@
 """
-Task 1 diagnostic (see PLAN.md section 3): does k8s_app_logs_1000.csv have
+Task 1 diagnostic (see PLAN.md section 2): does k8s_app_logs_1000.csv have
 real precursor build-up before incidents, or does it jump straight from
 normal logs to failure?
 
@@ -9,8 +9,11 @@ For every incident-keyword match, pulls that pod's log lines in the
   - info_only     : prior rows exist but are all INFO/DEBUG (looks like normal)
   - has_buildup   : prior rows include WARN/ERROR (usable precursor signal)
 
+Also reused (per PLAN.md step 2) to sanity-check the synthetic generator's
+app_logs.csv once that exists — same tool, different input file.
+
 Usage:
-    python check_lead_time.py k8s_app_logs_1000.csv [--lookback-min 10]
+    python src/scripts/check_lead_time.py public/dataset/k8s_app_logs_1000.csv [--lookback-min 10]
 """
 import argparse
 import csv

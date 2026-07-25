@@ -41,36 +41,63 @@ detection.
 Isolation Forest alone cannot tell us _which_ risk category something is —
 it only knows "unusual." The category label has to come from Stage 2.
 
+Both stages train on features pulled from **three streams per pod**, not log
+text alone — see "The data" below.
+
 ## The data
 
-- `k8s_app_logs_1000.csv` — synthetic Kubernetes/Istio-style logs. Columns:
-  `timestamp`, `pod_name`, `namespace`, `log_level`, `message`. 1000 rows.
-- Incident keywords already appear in `message` text (e.g. `"OOMKilled -
-process terminated due to out-of-memory"`, `"CrashLoopBackOff"`,
-  `"Liveness probe failed"`), which means labels can be extracted directly
-  via keyword matching rather than requiring manual annotation.
-- **Important nuance:** the window containing the failure keyword itself is
-  the _detection_ case, not the _prediction_ case. Training examples for each
-  risk category must come from the window **before** the incident line (its
-  precursor), not the window containing it — otherwise the model just learns
-  to recognize the word "OOMKilled," which is useless for early warning.
-- Whether this dataset actually has a real precursor build-up (vs. jumping
-  straight from routine logs to failure) is unverified — see `PLAN.md` and
-  `check_lead_time.py` for how to check this before trusting it for anything
-  beyond pipeline plumbing.
+### What we started with, and what we found
+
+`k8s_app_logs_1000.csv` — synthetic Kubernetes/Istio-style logs (columns:
+`timestamp`, `pod_name`, `namespace`, `log_level`, `message`, 1000 rows) was
+the original stand-in dataset. `check_lead_time.py` was written to check
+whether it actually had a real precursor build-up before incidents, or just
+jumped straight from normal logs to failure.
+
+**Result: it doesn't have one.** `log_level` in that file is statistically
+independent of proximity to the incident — a WARN/ERROR line shows up before
+an OOM/crash-loop event at roughly the same rate as chance would predict, not
+because of a real build-up. It's also too sparse to window meaningfully (100
+pods, ~10 rows/pod, ~11hr median gap between same-pod log lines). It's still
+kept in the repo — useful for pipeline plumbing/demoing, and it's the reason
+this project moved to a synthetic generator rather than assuming the data was
+fine. See `docs/design/01-anomalies.md` for the category-by-category detail.
+
+### What replaces it: a synthetic, multi-profile fault-injection generator
+
+Rather than one flat CSV, the project now generates data for **several
+distinct simulated services** ("profiles" — different names, resource
+limits, and log phrasing per profile), across **three separate streams per
+pod**, mirroring what a real cluster actually produces:
+
+1. **Application logs** — free-text, per-app phrasing (weakest generalizer,
+   good for error-ratio/escalation signal).
+2. **Kubernetes Events** — standardized `reason` vocabulary from kubelet
+   itself (`BackOff`, `Unhealthy`, ...), identical across every app on every
+   cluster — the strongest generalization signal of the three.
+3. **Metrics** — CPU/memory usage vs. limit, sampled independently of log
+   timing, same as a real cAdvisor/Prometheus scrape.
+
+The reason for three streams and multiple profiles instead of one CSV: a
+model trained on a single app's absolute thresholds and log vocabulary would
+only prove it memorized that app, not that it predicts failures in general.
+Training on 2 profiles and evaluating on a 3rd, never-seen profile is the
+actual generalization test. Full spec: `docs/design/`.
 
 ## Full production pipeline (target architecture, not all built yet)
 
 ```
 Kubernetes Cluster ─┐
-Application Logs ───┼──> OpenTelemetry Collector ──> Grafana Loki (storage)
-Kubernetes Events ──┘
+Application Logs ───┼──> OpenTelemetry Collector ──> Grafana Loki (log storage)
+Kubernetes Events ──┤                             └─> Metrics store (cAdvisor/Prometheus-style)
+Metrics ────────────┘
                                     │
                                     v
-                         Drain3 (log template parsing)
+              Drain3 (log template parsing) + event/metric aggregation
                                     │
                                     v
                     Sliding-window feature engineering
+                          (per pod, across all 3 streams)
                                     │
                                     v
                   Isolation Forest (Stage 1: unusual? y/n)
@@ -84,24 +111,37 @@ Kubernetes Events ──┘
                     Grafana Dashboard (early-warning alerts)
 ```
 
-Right now we're working with a static CSV as a stand-in for the live log
-stream — collection (OpenTelemetry/Loki) hasn't been built yet. The near-term
-goal is to prove the labeling → windowing → feature-engineering → Isolation
-Forest → Random Forest chain works end to end on this CSV before wiring up
-real cluster collection.
+Right now we're working with static synthetic CSVs as a stand-in for the live
+stream — collection (OpenTelemetry/Loki/metrics) hasn't been built yet. The
+near-term goal is to prove the full chain — generation → labeling →
+windowing → feature-engineering → Isolation Forest → Random Forest →
+cross-profile evaluation — works end to end before wiring up real cluster
+collection. Once it does, the plan (confirmed) is to redo the same exercise
+against a real local cluster (kind/minikube) with real chaos-engineering-
+induced faults, replacing the synthetic profiles with a real one.
 
 ## Where to start
 
-Read `PLAN.md` for the detailed technical plan, open questions, and the
-concrete next build steps. It has the labeling logic, feature list, and
-evaluation approach spelled out.
+Read `PLAN.md` for the current build status and concrete next steps. Read
+`docs/design/` for the detailed spec this plan is built from:
+
+- `docs/design/01-anomalies.md` — the 5 target classes, precursor patterns,
+  and which ones have real Kubernetes Event support vs. which don't.
+- `docs/design/02-data-streams.md` — the 3-stream schema and multi-profile
+  generalization design.
+- `docs/design/03-training-method.md` — windowing, feature engineering,
+  train/holdout split.
+- `docs/design/04-classification-method.md` — decision flow, evaluation
+  protocol, and this POC's concrete success criteria.
+- `docs/design/05-io-requirements.md` — input/output schemas, POC vs.
+  target production system.
 
 ## Reference documents
 
 - `Kubernetes_Fault_Prediction_Synopsis.docx` — the full academic synopsis
   (AKTU format) covering literature review, methodology, math formulation,
   hardware/software requirements, etc. Useful for the "why," less useful for
-  "what to code next" — that's what `PLAN.md` is for.
-- `check_lead_time.py` — script to check whether the CSV actually has
-  meaningful precursor signal before each incident, or just jumps straight
-  from normal to failure.
+  "what to code next" — that's what `PLAN.md` and `docs/design/` are for.
+- `src/scripts/check_lead_time.py` — script that confirmed
+  `k8s_app_logs_1000.csv` lacks usable precursor signal (see "The data"
+  above) — the finding that drove the move to a synthetic generator.
