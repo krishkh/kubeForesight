@@ -17,7 +17,8 @@ def save_model_bundle(bundle: dict, model_dir: str | Path) -> Path:
     metadata = {
         key: bundle[key]
         for key in (
-            "feature_columns", "anomaly_feature_columns",
+            "feature_columns", "stage2_feature_columns",
+            "anomaly_feature_columns",
             "keyword_baseline_feature_columns", "classes", "held_out_profile",
             "training_profiles", "seed", "training_window_count",
             "stage2_training_window_count", "anomaly_threshold",

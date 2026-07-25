@@ -60,6 +60,27 @@ def test_empty_streams_produce_zero_features():
     assert all(value == 0.0 for value in result.values())
 
 
+def test_kubernetes_event_features_sum_reported_event_counts():
+    timestamp = pd.Timestamp("2026-01-01T00:00:30Z")
+    events = pd.DataFrame({
+        "timestamp": [timestamp, timestamp],
+        "type": ["Warning", "Warning"],
+        "reason": ["BackOff", "Unhealthy"],
+        "count": [5, 3],
+    })
+    result = compute_window_features(
+        pd.DataFrame(columns=["timestamp", "log_level", "message"]),
+        pd.DataFrame(columns=[
+            "timestamp", "memory_bytes", "memory_limit_bytes",
+            "cpu_millicores", "cpu_limit_millicores", "latency_ms",
+        ]),
+        events,
+    )
+    assert result["warning_event_count"] == 8
+    assert result["backoff_event_count"] == 5
+    assert result["unhealthy_event_count"] == 3
+
+
 def test_build_feature_table_slices_timestamped_streams():
     timestamps = pd.to_datetime([
         "2026-01-01T00:00:00Z",

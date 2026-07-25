@@ -41,6 +41,21 @@ FEATURE_COLUMNS = [
     "killing_event_count",
 ]
 
+# Stage 2 diagnoses the fault type. Generic anomaly evidence and events that
+# occur only at/after the terminal incident must not become category shortcuts.
+# They remain in FEATURE_COLUMNS because Stage 1 and API diagnostics still use
+# the complete engineered window.
+STAGE2_FEATURE_COLUMNS = [
+    feature
+    for feature in FEATURE_COLUMNS
+    if feature not in {
+        "failure_keyword_density",
+        "timeout_density",
+        "normal_event_count",
+        "killing_event_count",
+    }
+]
+
 ANOMALY_FEATURE_COLUMNS = [
     "mem_baseline_ratio_mean",
     "mem_baseline_ratio_max",

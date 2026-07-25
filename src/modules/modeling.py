@@ -17,6 +17,7 @@ from .constants import (
     CLASSES,
     FEATURE_COLUMNS,
     KEYWORD_BASELINE_FEATURE_COLUMNS,
+    STAGE2_FEATURE_COLUMNS,
 )
 
 
@@ -104,7 +105,7 @@ def fit_model_bundle(
     )
 
     stage2_train = _sample_stage2_training(train, seed)
-    X_stage2 = stage2_train[FEATURE_COLUMNS]
+    X_stage2 = stage2_train[STAGE2_FEATURE_COLUMNS]
     y_stage2 = stage2_train["label"]
     missing_classes = set(CLASSES) - set(y_stage2)
     if missing_classes:
@@ -153,6 +154,7 @@ def fit_model_bundle(
         "logistic_regression": logistic_regression,
         "keyword_baseline": keyword_baseline,
         "feature_columns": FEATURE_COLUMNS,
+        "stage2_feature_columns": STAGE2_FEATURE_COLUMNS,
         "anomaly_feature_columns": ANOMALY_FEATURE_COLUMNS,
         "keyword_baseline_feature_columns": KEYWORD_BASELINE_FEATURE_COLUMNS,
         "classes": CLASSES,
@@ -168,11 +170,14 @@ def fit_model_bundle(
 def predict_two_stage(bundle: dict, frame: pd.DataFrame) -> pd.DataFrame:
     """Apply the anomaly gate and then classify anomalous windows."""
     X = frame[bundle["feature_columns"]]
+    stage2_X = frame[
+        bundle.get("stage2_feature_columns", bundle["feature_columns"])
+    ]
     anomaly_X = frame[bundle["anomaly_feature_columns"]]
     anomaly_scores = -bundle["isolation_forest"].decision_function(anomaly_X)
     gate_is_anomaly = anomaly_scores >= bundle["anomaly_threshold"]
-    stage2_predictions = bundle["random_forest"].predict(X)
-    probabilities = bundle["random_forest"].predict_proba(X)
+    stage2_predictions = bundle["random_forest"].predict(stage2_X)
+    probabilities = bundle["random_forest"].predict_proba(stage2_X)
     probability_classes = list(
         bundle["random_forest"].named_steps["model"].classes_
     )
@@ -194,7 +199,7 @@ def predict_two_stage(bundle: dict, frame: pd.DataFrame) -> pd.DataFrame:
 
 def predict_logistic(bundle: dict, frame: pd.DataFrame) -> np.ndarray:
     return bundle["logistic_regression"].predict(
-        frame[bundle["feature_columns"]]
+        frame[bundle.get("stage2_feature_columns", bundle["feature_columns"])]
     )
 
 

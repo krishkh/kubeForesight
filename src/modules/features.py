@@ -73,6 +73,7 @@ def compute_window_features(
     logs: pd.DataFrame,
     metrics: pd.DataFrame,
     events: pd.DataFrame,
+    baseline: dict[str, float] | None = None,
 ) -> dict[str, float]:
     result = {feature: 0.0 for feature in FEATURE_COLUMNS}
 
@@ -86,9 +87,16 @@ def compute_window_features(
             metrics["cpu_millicores"].astype(float)
             / metrics["cpu_limit_millicores"].replace(0, np.nan).astype(float)
         )
-        memory_baseline = float(metrics["memory_bytes"].iloc[0]) or 1.0
-        cpu_baseline = float(metrics["cpu_millicores"].iloc[0]) or 1.0
-        latency_baseline = float(metrics["latency_ms"].iloc[0]) or 1.0
+        baseline = baseline or {}
+        memory_baseline = float(
+            baseline.get("memory_bytes", metrics["memory_bytes"].iloc[0])
+        ) or 1.0
+        cpu_baseline = float(
+            baseline.get("cpu_millicores", metrics["cpu_millicores"].iloc[0])
+        ) or 1.0
+        latency_baseline = float(
+            baseline.get("latency_ms", metrics["latency_ms"].iloc[0])
+        ) or 1.0
         memory_relative = metrics["memory_bytes"].astype(float) / memory_baseline
         cpu_relative = metrics["cpu_millicores"].astype(float) / cpu_baseline
         latency_relative = metrics["latency_ms"].astype(float) / latency_baseline
@@ -126,12 +134,17 @@ def compute_window_features(
     if not events.empty:
         types = events["type"].astype(str)
         reasons = events["reason"].astype(str)
+        counts = (
+            pd.to_numeric(events["count"], errors="coerce").fillna(1.0)
+            if "count" in events
+            else pd.Series(1.0, index=events.index)
+        )
         result.update({
-            "normal_event_count": float((types == "Normal").sum()),
-            "warning_event_count": float((types == "Warning").sum()),
-            "backoff_event_count": float((reasons == "BackOff").sum()),
-            "unhealthy_event_count": float((reasons == "Unhealthy").sum()),
-            "killing_event_count": float((reasons == "Killing").sum()),
+            "normal_event_count": float(counts[types == "Normal"].sum()),
+            "warning_event_count": float(counts[types == "Warning"].sum()),
+            "backoff_event_count": float(counts[reasons == "BackOff"].sum()),
+            "unhealthy_event_count": float(counts[reasons == "Unhealthy"].sum()),
+            "killing_event_count": float(counts[reasons == "Killing"].sum()),
         })
 
     return result
@@ -216,12 +229,15 @@ def _compute_array_window_features(
     if right > left:
         types = arrays["event_types"][left:right]
         reasons = arrays["event_reasons"][left:right]
+        counts = arrays["event_counts"][left:right]
         result.update({
-            "normal_event_count": float(np.sum(types == "Normal")),
-            "warning_event_count": float(np.sum(types == "Warning")),
-            "backoff_event_count": float(np.sum(reasons == "BackOff")),
-            "unhealthy_event_count": float(np.sum(reasons == "Unhealthy")),
-            "killing_event_count": float(np.sum(reasons == "Killing")),
+            "normal_event_count": float(np.sum(counts[types == "Normal"])),
+            "warning_event_count": float(np.sum(counts[types == "Warning"])),
+            "backoff_event_count": float(np.sum(counts[reasons == "BackOff"])),
+            "unhealthy_event_count": float(
+                np.sum(counts[reasons == "Unhealthy"])
+            ),
+            "killing_event_count": float(np.sum(counts[reasons == "Killing"])),
         })
     return result
 
@@ -295,6 +311,13 @@ def build_feature_table(
             "event_time": pod_events["timestamp"].astype("int64").to_numpy(),
             "event_types": pod_events["type"].astype(str).to_numpy(),
             "event_reasons": pod_events["reason"].astype(str).to_numpy(),
+            "event_counts": (
+                pd.to_numeric(
+                    pod_events["count"], errors="coerce"
+                ).fillna(1.0).to_numpy(dtype=float)
+                if "count" in pod_events
+                else np.ones(len(pod_events), dtype=float)
+            ),
         }
 
         first_end = pod_metrics["timestamp"].min().ceil(stride) + window_delta
