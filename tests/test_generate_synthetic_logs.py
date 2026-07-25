@@ -21,8 +21,9 @@ from generate_synthetic_logs import (
     _warn_probability,
     build_k8s_event_row,
     build_app_log_row,
+    simulate_pod,
 )
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 FIXED_TS = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -531,3 +532,130 @@ def test_build_app_log_row_precursor_phase_uses_profile_wording():
     )
     assert row["log_level"] == "INFO"  # progress 0.2 -> error_p=0, warn_p=0.24; roll 0.99 > both
     assert "memory usage" in row["message"]
+
+
+def test_simulate_pod_produces_all_four_streams_and_full_category_coverage():
+    # sim_duration_s must exceed (num_episodes+1) * (precursor_max_s+recovery_s)
+    # = 5 * 1020 = 5100s; 7200s (2h) gives comfortable headroom for 4 episodes.
+    app_logs, metrics, events, ground_truth = simulate_pod(
+        "checkout-service-01", "prod", PROFILES[0], sim_duration_s=7200.0, num_episodes=4, seed=1,
+    )
+    assert len(app_logs) > 0
+    assert len(metrics) > 0
+    assert len(ground_truth) == 4
+    assert {gt["category"] for gt in ground_truth} == set(CATEGORIES)
+    # at least the pod-start Started event plus 3 terminal events
+    # (OOM/CrashLoop/Probe) — CPU produces none
+    assert len(events) >= 4
+
+
+def test_simulate_pod_terminal_app_anchor_matches_ground_truth_event_time_exactly():
+    app_logs, _, _, ground_truth = simulate_pod(
+        "checkout-service-01", "prod", PROFILES[0], sim_duration_s=7200.0, num_episodes=4, seed=1,
+    )
+    app_log_timestamps = {row["timestamp"] for row in app_logs}
+    for gt in ground_truth:
+        assert gt["event_time"] in app_log_timestamps
+
+
+def test_simulate_pod_terminal_k8s_event_matches_ground_truth_event_time():
+    _, _, events, ground_truth = simulate_pod(
+        "checkout-service-01", "prod", PROFILES[0], sim_duration_s=7200.0, num_episodes=4, seed=2,
+    )
+    event_timestamps = {row["timestamp"] for row in events}
+    for gt in ground_truth:
+        if gt["category"] == "CPU_OVERLOAD_RISK":
+            continue
+        assert gt["event_time"] in event_timestamps
+
+
+def test_simulate_pod_metrics_use_exact_cadence_independent_of_app_logs():
+    _, metrics, _, _ = simulate_pod(
+        "checkout-service-01", "prod", PROFILES[0], sim_duration_s=120.0, num_episodes=0, seed=3,
+        metric_interval_s=15.0,
+    )
+    expected = [
+        (datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+        for s in range(0, 120, 15)
+    ]
+    assert [row["timestamp"] for row in metrics] == expected
+
+
+def test_simulate_pod_each_non_cpu_episode_has_expected_warning_reason():
+    _, _, events, ground_truth = simulate_pod(
+        "checkout-service-01", "prod", PROFILES[0], sim_duration_s=7200.0, num_episodes=4, seed=5,
+    )
+    expected_reason = {
+        "OOM_KILL_RISK": "Killing",
+        "CRASH_LOOP_RISK": "BackOff",
+        "PROBE_FAILURE_RISK": "Unhealthy",
+    }
+    for gt in ground_truth:
+        if gt["category"] == "CPU_OVERLOAD_RISK":
+            continue
+        reason = expected_reason[gt["category"]]
+        matches = [
+            row for row in events
+            if row["reason"] == reason
+            and gt["precursor_start"] <= row["timestamp"] <= gt["event_time"]
+        ]
+        assert matches, f"expected a {reason} event for {gt['category']} episode"
+
+
+def test_simulate_pod_cpu_overload_episode_has_no_warning_event_in_its_window():
+    _, _, events, ground_truth = simulate_pod(
+        "checkout-service-01", "prod", PROFILES[0], sim_duration_s=7200.0, num_episodes=4, seed=5,
+    )
+    for gt in ground_truth:
+        if gt["category"] != "CPU_OVERLOAD_RISK":
+            continue
+        overlapping_warnings = [
+            row for row in events
+            if row["type"] == "Warning" and gt["precursor_start"] <= row["timestamp"] <= gt["event_time"]
+        ]
+        assert overlapping_warnings == []
+
+
+def test_simulate_pod_precursor_buildup_is_stronger_than_matched_normal_window():
+    # stronger bar than "at least one WARN/ERROR exists" — compares each
+    # precursor window's signal rate against an equal-length window of
+    # normal traffic immediately preceding it
+    app_logs, _, _, ground_truth = simulate_pod(
+        "checkout-service-01", "prod", PROFILES[0], sim_duration_s=7200.0, num_episodes=4, seed=6,
+    )
+    logs_sorted = sorted(app_logs, key=lambda r: r["timestamp"])
+
+    def warn_error_rate(rows):
+        if not rows:
+            return 0.0
+        return sum(1 for r in rows if r["log_level"] in ("WARN", "ERROR")) / len(rows)
+
+    def timeout_rate(rows):
+        if not rows:
+            return 0.0
+        keywords = ("timeout", "starved", "cpu pressure")
+        return sum(1 for r in rows if any(k in r["message"] for k in keywords)) / len(rows)
+
+    checked_any = False
+    for gt in ground_truth:
+        precursor_window = [
+            r for r in logs_sorted
+            if gt["precursor_start"] <= r["timestamp"] < gt["event_time"]
+        ]
+        assert precursor_window, f"expected precursor rows for {gt['category']}"
+
+        precursor_start_dt = datetime.fromisoformat(gt["precursor_start"].replace("Z", "+00:00"))
+        event_dt = datetime.fromisoformat(gt["event_time"].replace("Z", "+00:00"))
+        precursor_duration_s = (event_dt - precursor_start_dt).total_seconds()
+        matched_normal_start = (precursor_start_dt - timedelta(seconds=precursor_duration_s)).isoformat().replace("+00:00", "Z")
+        matched_normal_window = [
+            r for r in logs_sorted
+            if matched_normal_start <= r["timestamp"] < gt["precursor_start"]
+        ]
+
+        if gt["category"] == "CPU_OVERLOAD_RISK":
+            assert timeout_rate(precursor_window) > timeout_rate(matched_normal_window)
+        else:
+            assert warn_error_rate(precursor_window) > warn_error_rate(matched_normal_window)
+        checked_any = True
+    assert checked_any

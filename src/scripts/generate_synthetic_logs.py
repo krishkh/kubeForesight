@@ -451,3 +451,158 @@ def build_app_log_row(ts, pod_name, namespace, profile, phase, category, progres
         "message": full_message,
         "profile": profile["name"],
     }
+
+
+def _sub_rng(seed, tag):
+    # derives an independent deterministic RNG stream per concern (episode
+    # scheduling, app-log jitter/wording, metric noise) so that changing one
+    # concern's consumption pattern doesn't perturb the others' draws
+    digest = hashlib.sha256(f"{seed}:{tag}".encode()).hexdigest()
+    return random.Random(int(digest[:16], 16))
+
+
+def simulate_pod(pod_name, namespace, profile, sim_duration_s, num_episodes, seed,
+                  category_offset=0, tick_min_s=5.0, tick_max_s=15.0,
+                  metric_interval_s=15.0, sim_start=None):
+    if sim_start is None:
+        sim_start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    episodes_rng = _sub_rng(seed, "episodes")
+    app_rng = _sub_rng(seed, "app_logs")
+    metrics_rng = _sub_rng(seed, "metrics")
+
+    episodes = schedule_episodes(
+        num_episodes, CATEGORIES, sim_duration_s, episodes_rng, category_offset=category_offset
+    )
+
+    ground_truth_rows = []
+    for ep in episodes:
+        ground_truth_rows.append({
+            "pod_name": pod_name,
+            "namespace": namespace,
+            "profile": profile["name"],
+            "category": ep["category"],
+            "precursor_start": (sim_start + timedelta(seconds=ep["precursor_start_s"])).isoformat().replace("+00:00", "Z"),
+            "precursor_end": (sim_start + timedelta(seconds=ep["event_time_s"])).isoformat().replace("+00:00", "Z"),
+            "event_time": (sim_start + timedelta(seconds=ep["event_time_s"])).isoformat().replace("+00:00", "Z"),
+        })
+
+    restart_attempts_by_episode = {
+        id(ep): schedule_restart_attempts(ep)
+        for ep in episodes if ep["category"] == "CRASH_LOOP_RISK"
+    }
+
+    # --- app logs: jittered periodic ticks, skipping any tick that would
+    # land exactly on a terminal instant (that's injected separately below
+    # so ground truth and the emitted row agree on the exact timestamp) ---
+    app_log_rows = []
+    now_s = 0.0
+    while now_s < sim_duration_s:
+        phase, ep = phase_at_time(now_s, episodes)
+        if phase != "event":
+            category = ep["category"] if ep else None
+            progress = precursor_progress(now_s, ep) if phase == "precursor" else 1.0
+            if category == "CRASH_LOOP_RISK" and ep is not None:
+                restart_count = restart_count_at(now_s, restart_attempts_by_episode[id(ep)])
+            else:
+                restart_count = 0
+            metrics = compute_metrics(phase, category, ep, now_s, profile, metrics_rng)
+            format_args = build_format_args(metrics, profile, restart_count, app_rng)
+            ts = sim_start + timedelta(seconds=now_s)
+            app_log_rows.append(
+                build_app_log_row(ts, pod_name, namespace, profile, phase, category, progress, format_args, app_rng)
+            )
+        now_s += app_rng.uniform(tick_min_s, tick_max_s)
+
+    for ep in episodes:
+        category = ep["category"]
+        if category == "CRASH_LOOP_RISK":
+            restart_count = restart_count_at(ep["event_time_s"], restart_attempts_by_episode[id(ep)])
+        else:
+            restart_count = 0
+        metrics = compute_metrics("event", category, ep, ep["event_time_s"], profile, metrics_rng)
+        format_args = build_format_args(metrics, profile, restart_count, app_rng)
+        ts = sim_start + timedelta(seconds=ep["event_time_s"])
+        app_log_rows.append(
+            build_app_log_row(ts, pod_name, namespace, profile, "event", category, 1.0, format_args, app_rng)
+        )
+
+    app_log_rows.sort(key=lambda r: r["timestamp"])
+
+    # --- metrics: independent exact cadence (0, 15, 30, ...), decoupled
+    # from app-log tick jitter ---
+    metric_rows = []
+    metric_tick_s = 0.0
+    while metric_tick_s < sim_duration_s:
+        phase, ep = phase_at_time(metric_tick_s, episodes)
+        category = ep["category"] if ep else None
+        metrics = compute_metrics(phase, category, ep, metric_tick_s, profile, metrics_rng)
+        ts = sim_start + timedelta(seconds=metric_tick_s)
+        metric_rows.append({
+            "timestamp": ts.isoformat().replace("+00:00", "Z"),
+            "pod_name": pod_name,
+            "namespace": namespace,
+            "cpu_millicores": round(metrics["cpu_millicores"], 2),
+            "cpu_limit_millicores": profile["cpu_limit_millicores"],
+            "memory_bytes": round(metrics["memory_bytes"]),
+            "memory_limit_bytes": profile["memory_limit_bytes"],
+            "latency_ms": round(metrics["latency_ms"], 2),
+            "profile": profile["name"],
+        })
+        metric_tick_s += metric_interval_s
+
+    # --- Kubernetes Events: driven directly by episode/restart/probe
+    # schedules, not by the app-log tick loop ---
+    event_rows = [
+        build_k8s_event_row(sim_start, namespace, pod_name, None, "started", {}, profile["name"])
+    ]
+
+    for ep in episodes:
+        category = ep["category"]
+
+        if category == "CRASH_LOOP_RISK":
+            for attempt_s in restart_attempts_by_episode[id(ep)]:
+                ts = sim_start + timedelta(seconds=attempt_s)
+                row = build_k8s_event_row(ts, namespace, pod_name, category, "restart_attempt", {}, profile["name"])
+                if row is not None:
+                    event_rows.append(row)
+
+        if category == "PROBE_FAILURE_RISK":
+            # repeated Unhealthy events during the LATE half of the
+            # precursor, at the profile's own probe cadence — not the
+            # whole precursor, matching the message-severity escalation
+            # threshold used elsewhere for this category
+            late_start_s = ep["precursor_start_s"] + 0.5 * (ep["event_time_s"] - ep["precursor_start_s"])
+            probe_s = late_start_s
+            while probe_s < ep["event_time_s"]:
+                metrics = compute_metrics("precursor", category, ep, probe_s, profile, metrics_rng)
+                format_args = build_format_args(metrics, profile, 0, app_rng)
+                ts = sim_start + timedelta(seconds=probe_s)
+                row = build_k8s_event_row(ts, namespace, pod_name, category, "probe_check", format_args, profile["name"])
+                if row is not None:
+                    event_rows.append(row)
+                probe_s += profile["probe_interval_s"]
+
+        if category == "CRASH_LOOP_RISK":
+            restart_count = restart_count_at(ep["event_time_s"], restart_attempts_by_episode[id(ep)])
+        else:
+            restart_count = 0
+        metrics = compute_metrics("event", category, ep, ep["event_time_s"], profile, metrics_rng)
+        format_args = build_format_args(metrics, profile, restart_count, app_rng)
+        terminal_ts = sim_start + timedelta(seconds=ep["event_time_s"])
+        terminal_row = build_k8s_event_row(terminal_ts, namespace, pod_name, category, "terminal", format_args, profile["name"])
+        if terminal_row is not None:
+            event_rows.append(terminal_row)
+
+        # a fresh "Started" event only for categories that actually restart
+        # the container in this model (OOM, crash loop) — probe/CPU
+        # episodes never stop the container, so there's nothing to restart
+        if category in ("OOM_KILL_RISK", "CRASH_LOOP_RISK"):
+            recovery_ts = sim_start + timedelta(seconds=ep["recovery_end_s"])
+            event_rows.append(
+                build_k8s_event_row(recovery_ts, namespace, pod_name, None, "started", {}, profile["name"])
+            )
+
+    event_rows.sort(key=lambda r: r["timestamp"])
+
+    return app_log_rows, metric_rows, event_rows, ground_truth_rows
