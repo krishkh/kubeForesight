@@ -82,7 +82,17 @@ which categories map to real vs. approximated reasons):**
 | PROBE_FAILURE_RISK | Warning | `Unhealthy` | Real, exact |
 | OOM_KILL_RISK | Warning | `Killing` | Approximated |
 | CPU_OVERLOAD_RISK | — | — | No event exists (by design) |
-| NORMAL | Normal | `Started`, `Pulled`, `Created`, `Scheduled` | Real |
+| NORMAL | Normal | `Started` | Real |
+
+**Important:** `BackOff` and `Unhealthy` events fire **repeatedly during the
+precursor window**, not only at the terminal instant — `BackOff` at each
+crash-loop restart attempt (real exponential backoff: 10s, 20s, 40s, 80s,
+160s, capped at 300s), `Unhealthy` at the profile's own probe cadence during
+the late half of the probe-failure precursor. This is necessary, not
+cosmetic: the terminal window is excluded from training (see
+`01-anomalies.md`'s detection-vs-prediction rule), so if these events only
+ever fired at the terminal instant, the `warn_event_count_by_reason` feature
+below would be zero in every training example and useless for prediction.
 
 This stream is the **primary generalization signal** — `reason` is a small,
 fixed, app-independent vocabulary, so `count of Warning events by reason in
@@ -93,7 +103,12 @@ window` transfers across profiles with no adaptation needed.
 ## Stream 3 — Metrics (`metrics.csv`)
 
 **Schema:** `timestamp, pod_name, namespace, cpu_millicores,
-cpu_limit_millicores, memory_bytes, memory_limit_bytes, profile`
+cpu_limit_millicores, memory_bytes, memory_limit_bytes, latency_ms, profile`
+
+`latency_ms` lives here, not parsed out of app-log text — it's a metric a
+real scraper would carry directly, and computing it in the simulator only to
+discard it before writing would make the streams inconsistent with each
+other.
 
 **Cadence:** periodic sampling (e.g. every 15s), independent of log line
 timing — matches how a real metrics scraper (cAdvisor/Prometheus-style)
@@ -136,12 +151,16 @@ Not used for training. Used to:
 ## Files produced by the generator
 
 ```
-generate_synthetic_logs.py
+src/scripts/generate_synthetic_logs.py
   -> app_logs.csv
   -> k8s_events.csv
   -> metrics.csv
   -> ground_truth_episodes.csv
 ```
+
+These are reproducible build artifacts (deterministic given the same seed
+and arguments) and are not committed to Git — see `../PLAN.md` for the exact
+regeneration command.
 
 One combined set across all profiles, with an explicit `profile` column on
 every row of every stream (including `ground_truth_episodes.csv`) — needed

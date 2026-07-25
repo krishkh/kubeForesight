@@ -84,6 +84,13 @@ only prove it memorized that app, not that it predicts failures in general.
 Training on 2 profiles and evaluating on a 3rd, never-seen profile is the
 actual generalization test. Full spec: `docs/design/`.
 
+Generate the dataset (deterministic — same seed and args always produce the
+same output, so it's not committed to Git; see `.gitignore`):
+
+```
+python src/scripts/generate_synthetic_logs.py --out-dir public/dataset/synthetic --sim-hours 48 --episodes-per-pod 4 --seed 42
+```
+
 ## Full production pipeline (target architecture, not all built yet)
 
 ```

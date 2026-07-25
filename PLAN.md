@@ -74,14 +74,19 @@ Full spec, don't duplicate here:
 
 ## 4. Concrete next build steps, in order
 
-1. **Build `src/scripts/generate_synthetic_logs.py`** — 3+ service profiles, 3 streams
-   (`app_logs.csv`, `k8s_events.csv`, `metrics.csv`) + `ground_truth_episodes.csv`.
-   Per `docs/design/02-data-streams.md`. This unblocks everything else.
-2. **Sanity-check the generator itself** — rerun a `check_lead_time.py`-style
-   scan against the new `app_logs.csv` to confirm real WARN/ERROR build-up
-   now correlates with proximity to incidents (the thing that was missing
-   in step 2 above). If it doesn't, the generator has a bug — fix before
-   moving on.
+1. ~~Build `src/scripts/generate_synthetic_logs.py`~~ **DONE** — 3 service
+   profiles, 3 streams (`app_logs.csv`, `k8s_events.csv`, `metrics.csv`) +
+   `ground_truth_episodes.csv`, 76 passing unit tests. Per
+   `docs/design/02-data-streams.md`. Regenerate the dataset (deterministic,
+   not committed — see `.gitignore`) with:
+   ```
+   python src/scripts/generate_synthetic_logs.py --out-dir public/dataset/synthetic --sim-hours 48 --episodes-per-pod 4 --seed 42
+   ```
+2. **Sanity-check the generator's real output** — run `check_lead_time.py`
+   against the generated `app_logs.csv` and the stronger statistical
+   validation (quartile WARN/ERROR trend, matched-normal-window comparison)
+   to confirm real build-up on the actual 48h dataset, not just the unit
+   tests' short synthetic runs. If it doesn't hold up, fix before moving on.
 3. **Labeling script** — keyword anchors (reused from `check_lead_time.py`)
    + ground-truth cross-check for the 3 keyword-backed categories;
    `ground_truth_episodes.csv` directly for `CPU_OVERLOAD_RISK`. Per
@@ -140,7 +145,8 @@ Full spec, don't duplicate here:
   Task 1, done; also reused in step 2 above to validate the synthetic
   generator's output.
 - `docs/design/` — full spec (see §3).
-- `src/scripts/generate_synthetic_logs.py` — not yet built (step 1).
+- `src/scripts/generate_synthetic_logs.py` — built, tested (76 unit tests
+  in `tests/test_generate_synthetic_logs.py`), step 1 done.
 - `Kubernetes_Fault_Prediction_Synopsis.docx` — academic writeup (background,
   literature review, math formulation, hardware/software requirements).
   Context only, not a build guide.

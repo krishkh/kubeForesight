@@ -8,12 +8,15 @@ Static files on disk, matching the schemas in `02-data-streams.md`:
 
 - `app_logs.csv` — `timestamp, pod_name, namespace, log_level, message, profile`
 - `k8s_events.csv` — `timestamp, namespace, involved_pod, type, reason, message, count, profile`
-- `metrics.csv` — `timestamp, pod_name, namespace, cpu_millicores, cpu_limit_millicores, memory_bytes, memory_limit_bytes, profile`
+- `metrics.csv` — `timestamp, pod_name, namespace, cpu_millicores, cpu_limit_millicores, memory_bytes, memory_limit_bytes, latency_ms, profile`
 - `ground_truth_episodes.csv` — `pod_name, namespace, profile, category, precursor_start, precursor_end, event_time`
 
-Produced by `generate_synthetic_logs.py`. No live cluster, no OpenTelemetry
-collector needed yet — this is the explicitly-scoped "prove the pipeline
-chain works" phase from README.md before wiring up real collection.
+Produced by `src/scripts/generate_synthetic_logs.py`. No live cluster, no
+OpenTelemetry collector needed yet — this is the explicitly-scoped "prove
+the pipeline chain works" phase from README.md before wiring up real
+collection. These CSVs are deterministic (same seed + args → identical
+output) and are not committed to Git — regenerate locally with the command
+in `PLAN.md`, or fetch the shared copy once a location for it exists.
 
 ### Target production system (future, not this build)
 

@@ -1,0 +1,8 @@
+# Reproducible build artifact — regenerate with the command in PLAN.md
+# (same seed + args = identical output), so it's not committed to Git.
+public/dataset/synthetic/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
