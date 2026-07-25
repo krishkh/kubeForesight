@@ -14,6 +14,7 @@ Usage:
 import argparse
 import csv
 import hashlib
+import math
 import os
 import random
 import sys
@@ -38,6 +39,10 @@ PROFILES = [
         "latency_baseline_ms": 150,
         "probe_interval_s": 10,
         "message_variant": "transactional",
+        "normal_cpu_peak_multiplier": 1.60,
+        "normal_memory_peak_multiplier": 1.18,
+        "normal_latency_peak_multiplier": 1.45,
+        "normal_load_period_s": 3600,
     },
     {
         "name": "image-processor",
@@ -50,6 +55,10 @@ PROFILES = [
         "latency_baseline_ms": 400,
         "probe_interval_s": 20,
         "message_variant": "batch",
+        "normal_cpu_peak_multiplier": 1.60,
+        "normal_memory_peak_multiplier": 1.18,
+        "normal_latency_peak_multiplier": 1.45,
+        "normal_load_period_s": 5400,
     },
     {
         "name": "notification-worker",
@@ -62,6 +71,10 @@ PROFILES = [
         "latency_baseline_ms": 80,
         "probe_interval_s": 15,
         "message_variant": "messaging",
+        "normal_cpu_peak_multiplier": 1.60,
+        "normal_memory_peak_multiplier": 1.18,
+        "normal_latency_peak_multiplier": 1.45,
+        "normal_load_period_s": 2700,
     },
 ]
 
@@ -107,11 +120,34 @@ def schedule_episodes(num_episodes, categories, sim_duration_s, rng,
         event_time_s = segment_s * (i + 1)
         precursor_start_s = event_time_s - precursor_duration
         recovery_end_s = event_time_s + recovery_s
+        metric_targets = {
+            "OOM_KILL_RISK": {
+                "memory_target_fraction": rng.uniform(0.88, 0.99),
+                "latency_target_multiplier": rng.uniform(1.3, 4.0),
+                "cpu_target_multiplier": rng.uniform(1.0, 1.6),
+            },
+            "CPU_OVERLOAD_RISK": {
+                "cpu_target_fraction": rng.uniform(0.82, 0.99),
+                "latency_target_multiplier": rng.uniform(2.5, 6.0),
+                "memory_target_multiplier": rng.uniform(1.0, 1.35),
+            },
+            "PROBE_FAILURE_RISK": {
+                "latency_target_multiplier": rng.uniform(4.0, 12.0),
+                "cpu_target_multiplier": rng.uniform(1.0, 2.0),
+                "memory_target_multiplier": rng.uniform(0.95, 1.25),
+            },
+            "CRASH_LOOP_RISK": {
+                "latency_target_multiplier": rng.uniform(1.0, 5.0),
+                "cpu_target_multiplier": rng.uniform(0.55, 1.35),
+                "memory_target_multiplier": rng.uniform(0.60, 1.15),
+            },
+        }[category]
         episodes.append({
             "category": category,
             "precursor_start_s": precursor_start_s,
             "event_time_s": event_time_s,
             "recovery_end_s": recovery_end_s,
+            **metric_targets,
         })
     return episodes
 
@@ -145,6 +181,15 @@ def interpolate_ramp(baseline, target, progress, rng, noise_frac=0.03):
     return value + noise
 
 
+def _normal_workload_multiplier(now_s, peak_multiplier, period_s):
+    """Return a smooth recurring healthy-load pulse."""
+    if peak_multiplier <= 1.0 or period_s <= 0:
+        return 1.0
+    cycle = (now_s % period_s) / period_s
+    pulse = math.sin(math.pi * cycle) ** 8
+    return 1.0 + (peak_multiplier - 1.0) * pulse
+
+
 def compute_metrics(phase, category, episode, now_s, profile, rng):
     memory_baseline = profile["memory_baseline_bytes"]
     memory_limit = profile["memory_limit_bytes"]
@@ -156,26 +201,126 @@ def compute_metrics(phase, category, episode, now_s, profile, rng):
     cpu_millicores = interpolate_ramp(cpu_baseline, cpu_baseline, 0.0, rng)
     latency_ms = interpolate_ramp(latency_baseline, latency_baseline, 0.0, rng)
 
-    if phase == "precursor":
+    if phase == "normal":
+        memory_bytes *= _normal_workload_multiplier(
+            now_s,
+            profile.get("normal_memory_peak_multiplier", 1.0),
+            profile.get("normal_load_period_s", 3600),
+        )
+        cpu_millicores *= _normal_workload_multiplier(
+            now_s,
+            profile.get("normal_cpu_peak_multiplier", 1.0),
+            profile.get("normal_load_period_s", 3600),
+        )
+        latency_ms *= _normal_workload_multiplier(
+            now_s,
+            profile.get("normal_latency_peak_multiplier", 1.0),
+            profile.get("normal_load_period_s", 3600),
+        )
+    elif phase == "precursor":
         progress = precursor_progress(now_s, episode)
         if category == "OOM_KILL_RISK":
-            memory_bytes = interpolate_ramp(memory_baseline, memory_limit * 0.95, progress, rng)
+            memory_bytes = interpolate_ramp(
+                memory_baseline,
+                memory_limit * episode.get("memory_target_fraction", 0.95),
+                progress,
+                rng,
+            )
+            latency_ms = interpolate_ramp(
+                latency_baseline,
+                latency_baseline
+                * episode.get("latency_target_multiplier", 2.5),
+                progress,
+                rng,
+            )
+            cpu_millicores = interpolate_ramp(
+                cpu_baseline,
+                cpu_baseline * episode.get("cpu_target_multiplier", 1.2),
+                progress,
+                rng,
+            )
         elif category == "CPU_OVERLOAD_RISK":
-            cpu_millicores = interpolate_ramp(cpu_baseline, cpu_limit * 0.97, progress, rng)
-            latency_ms = interpolate_ramp(latency_baseline, latency_baseline * 4, progress, rng)
+            cpu_millicores = interpolate_ramp(
+                cpu_baseline,
+                cpu_limit * episode.get("cpu_target_fraction", 0.97),
+                progress,
+                rng,
+            )
+            latency_ms = interpolate_ramp(
+                latency_baseline,
+                latency_baseline
+                * episode.get("latency_target_multiplier", 4.0),
+                progress,
+                rng,
+            )
+            memory_bytes = interpolate_ramp(
+                memory_baseline,
+                memory_baseline
+                * episode.get("memory_target_multiplier", 1.15),
+                progress,
+                rng,
+            )
         elif category == "PROBE_FAILURE_RISK":
-            latency_ms = interpolate_ramp(latency_baseline, latency_baseline * 8, progress, rng)
-        # CRASH_LOOP_RISK intentionally has no resource ramp — its signal
-        # lives in restarts/events/errors, not memory/cpu/latency (see
-        # docs/design/01-anomalies.md)
+            latency_ms = interpolate_ramp(
+                latency_baseline,
+                latency_baseline
+                * episode.get("latency_target_multiplier", 8.0),
+                progress,
+                rng,
+            )
+            cpu_millicores = interpolate_ramp(
+                cpu_baseline,
+                cpu_baseline * episode.get("cpu_target_multiplier", 1.4),
+                progress,
+                rng,
+            )
+            memory_bytes = interpolate_ramp(
+                memory_baseline,
+                memory_baseline
+                * episode.get("memory_target_multiplier", 1.1),
+                progress,
+                rng,
+            )
+        elif category == "CRASH_LOOP_RISK":
+            latency_ms = interpolate_ramp(
+                latency_baseline,
+                latency_baseline
+                * episode.get("latency_target_multiplier", 2.5),
+                progress,
+                rng,
+            )
+            cpu_millicores = interpolate_ramp(
+                cpu_baseline,
+                cpu_baseline * episode.get("cpu_target_multiplier", 0.8),
+                progress,
+                rng,
+            )
+            memory_bytes = interpolate_ramp(
+                memory_baseline,
+                memory_baseline
+                * episode.get("memory_target_multiplier", 0.8),
+                progress,
+                rng,
+            )
     elif phase == "event":
         if category == "OOM_KILL_RISK":
-            memory_bytes = memory_limit * 0.99
+            memory_bytes = memory_limit * episode.get(
+                "memory_target_fraction", 0.99
+            )
+            latency_ms = latency_baseline * episode.get(
+                "latency_target_multiplier", 2.5
+            )
         elif category == "CPU_OVERLOAD_RISK":
-            cpu_millicores = cpu_limit * 0.99
-            latency_ms = latency_baseline * 5
+            cpu_millicores = cpu_limit * episode.get(
+                "cpu_target_fraction", 0.99
+            )
+            latency_ms = latency_baseline * episode.get(
+                "latency_target_multiplier", 5.0
+            )
         elif category == "PROBE_FAILURE_RISK":
-            latency_ms = latency_baseline * 10
+            latency_ms = latency_baseline * episode.get(
+                "latency_target_multiplier", 10.0
+            )
     # phase == "recovery" or "normal": values already set to baseline above
 
     return {
@@ -238,7 +383,7 @@ BENIGN_WARN_MESSAGES_BY_VARIANT = {
 # benign WARNs should be rare in normal traffic (~1%), not a uniformly
 # selected 1-in-5 template — keeps the Isolation Forest's NORMAL baseline
 # actually quiet
-BENIGN_WARN_PROBABILITY = 0.01
+BENIGN_WARN_PROBABILITY = 0.04
 
 PRECURSOR_TEMPLATES_BY_VARIANT = {
     "transactional": {

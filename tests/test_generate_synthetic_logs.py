@@ -239,6 +239,10 @@ CHECKOUT_PROFILE = {
     "cpu_baseline_millicores": 100,
     "cpu_limit_millicores": 500,
     "latency_baseline_ms": 150,
+    "normal_cpu_peak_multiplier": 1.60,
+    "normal_memory_peak_multiplier": 1.18,
+    "normal_latency_peak_multiplier": 1.45,
+    "normal_load_period_s": 3600,
 }
 
 
@@ -265,7 +269,8 @@ def test_compute_metrics_oom_precursor_ramps_memory_toward_limit():
     metrics = compute_metrics("precursor", "OOM_KILL_RISK", ep, 150.0, CHECKOUT_PROFILE, ZeroRNG())
     # progress 0.5: baseline 209715200 -> target 536870912*0.95=510027366.4
     assert metrics["memory_bytes"] == pytest.approx(359871283.2)
-    assert metrics["cpu_millicores"] == pytest.approx(100)  # unaffected
+    assert metrics["cpu_millicores"] == pytest.approx(110)
+    assert metrics["latency_ms"] == pytest.approx(262.5)
 
 
 def test_compute_metrics_oom_event_hits_near_limit():
@@ -281,19 +286,31 @@ def test_compute_metrics_cpu_overload_precursor_ramps_cpu_and_latency():
     assert metrics["latency_ms"] == pytest.approx(375.0)  # 150 -> 150*4=600, midpoint
 
 
-def test_compute_metrics_probe_failure_precursor_ramps_latency_only():
+def test_compute_metrics_probe_failure_has_overlapping_secondary_metrics():
     ep = {"precursor_start_s": 100.0, "event_time_s": 200.0}
     metrics = compute_metrics("precursor", "PROBE_FAILURE_RISK", ep, 150.0, CHECKOUT_PROFILE, ZeroRNG())
     assert metrics["latency_ms"] == pytest.approx(675.0)  # 150 -> 150*8=1200, midpoint
-    assert metrics["memory_bytes"] == pytest.approx(200 * 1024 * 1024)  # unaffected
+    assert metrics["memory_bytes"] == pytest.approx(220200960)
+    assert metrics["cpu_millicores"] == pytest.approx(120)
 
 
-def test_compute_metrics_crash_loop_precursor_does_not_ramp_resource_metrics():
+def test_compute_metrics_crash_loop_includes_restart_related_metric_disruption():
     ep = {"precursor_start_s": 100.0, "event_time_s": 200.0}
     metrics = compute_metrics("precursor", "CRASH_LOOP_RISK", ep, 150.0, CHECKOUT_PROFILE, ZeroRNG())
-    assert metrics["memory_bytes"] == pytest.approx(200 * 1024 * 1024)
-    assert metrics["cpu_millicores"] == pytest.approx(100)
-    assert metrics["latency_ms"] == pytest.approx(150)
+    assert metrics["memory_bytes"] == pytest.approx(188743680)
+    assert metrics["cpu_millicores"] == pytest.approx(90)
+    assert metrics["latency_ms"] == pytest.approx(262.5)
+
+
+def test_compute_metrics_normal_phase_includes_healthy_busy_periods():
+    metrics = compute_metrics(
+        "normal", None, None, 1800.0, CHECKOUT_PROFILE, ZeroRNG()
+    )
+    assert metrics["memory_bytes"] == pytest.approx(
+        200 * 1024 * 1024 * 1.18
+    )
+    assert metrics["cpu_millicores"] == pytest.approx(160)
+    assert metrics["latency_ms"] == pytest.approx(150 * 1.45)
 
 
 def test_compute_metrics_recovery_phase_returns_to_baseline():
