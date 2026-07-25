@@ -3,6 +3,11 @@
 > **Setup and execution:** See [`SETUP.md`](SETUP.md) for complete Bash
 > commands to create the virtual environment, train the models, view results,
 > and start the FastAPI/Uvicorn demo.
+>
+> **Learning guides:** See [`WALKTHROUGH.md`](WALKTHROUGH.md) for a
+> beginner-friendly training explanation and
+> [`POC_RESULTS_EXPLAINED.md`](POC_RESULTS_EXPLAINED.md) for a plain-language
+> interpretation of the POC results, evidence, and limitations.
 
 ## What this project is
 
