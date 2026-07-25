@@ -17,6 +17,9 @@ dependencies = [
     "matplotlib>=3.9,<4",
 ]
 
+[project.scripts]
+dev = "api.main:run_dev"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=9,<10",
