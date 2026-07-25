@@ -203,3 +203,179 @@ def schedule_restart_attempts(episode, initial_backoff_s=10.0, max_backoff_s=300
 
 def restart_count_at(now_s, restart_attempts):
     return sum(1 for t in restart_attempts if t <= now_s)
+
+
+NORMAL_MESSAGES_BY_VARIANT = {
+    "transactional": [
+        ("INFO", "Completed 200 {method} {path} in {rand_latency}ms"),
+        ("INFO", "Cache hit for key=session:{n}; ttl={ttl}s"),
+        ("INFO", "Established connection to upstream {host}:{port}"),
+        ("DEBUG", "Opening database transaction; connection_id={n}"),
+        ("INFO", "Health check passed: ready=true, status=200"),
+    ],
+    "batch": [
+        ("INFO", "Job {n} picked up from queue, frame_count={ttl}"),
+        ("DEBUG", "Rendered frame batch in {rand_latency}ms"),
+        ("INFO", "Uploaded output artifact to storage bucket"),
+        ("INFO", "Worker idle, polling queue for next job"),
+        ("INFO", "Worker health probe passed: ready=true, status=200"),
+    ],
+    "messaging": [
+        ("INFO", "Dispatched notification to channel={n}"),
+        ("DEBUG", "Delivery acknowledged in {rand_latency}ms"),
+        ("INFO", "Subscribed to topic updates.{n}"),
+        ("INFO", "Retry queue drained, 0 pending messages"),
+        ("INFO", "Broker connectivity check passed: ready=true, status=200"),
+    ],
+}
+
+BENIGN_WARN_MESSAGES_BY_VARIANT = {
+    "transactional": "Graceful shutdown initiated, waiting for connections to drain",
+    "batch": "Job queue backlog above soft threshold, scaling may be needed",
+    "messaging": "Delivery retry scheduled after transient broker timeout",
+}
+
+# benign WARNs should be rare in normal traffic (~1%), not a uniformly
+# selected 1-in-5 template — keeps the Isolation Forest's NORMAL baseline
+# actually quiet
+BENIGN_WARN_PROBABILITY = 0.01
+
+PRECURSOR_TEMPLATES_BY_VARIANT = {
+    "transactional": {
+        "OOM_KILL_RISK": [
+            (0.0, "memory usage at {mem_pct}% of limit, GC pause {gc_ms}ms"),
+            (0.85, "memory usage at {mem_pct}% of limit, heap pressure high, requests degrading"),
+        ],
+        "CRASH_LOOP_RISK": [
+            (0.0, "container failed to start: exit code 1"),
+            (0.5, "container failed to start: exit code 1, back-off restarting"),
+        ],
+        "PROBE_FAILURE_RISK": [
+            (0.0, "slow response: {latency}ms, approaching probe timeout"),
+            (0.85, "response time {latency}ms, probe timeout imminent"),
+        ],
+    },
+    "batch": {
+        "OOM_KILL_RISK": [
+            (0.0, "render worker memory at {mem_pct}% of allocation, buffer growing"),
+            (0.85, "render worker memory at {mem_pct}% of allocation, allocator thrashing"),
+        ],
+        "CRASH_LOOP_RISK": [
+            (0.0, "worker process exited: signal 1"),
+            (0.5, "worker process exited: signal 1, retry backing off"),
+        ],
+        "PROBE_FAILURE_RISK": [
+            (0.0, "frame processing stalled: {latency}ms, health check may miss deadline"),
+            (0.85, "frame processing stalled: {latency}ms, deadline exceeded imminent"),
+        ],
+    },
+    "messaging": {
+        "OOM_KILL_RISK": [
+            (0.0, "delivery buffer memory at {mem_pct}% of quota, queue draining slowly"),
+            (0.85, "delivery buffer memory at {mem_pct}% of quota, gc thrashing"),
+        ],
+        "CRASH_LOOP_RISK": [
+            (0.0, "dispatcher exited unexpectedly: code 1"),
+            (0.5, "dispatcher exited unexpectedly: code 1, backing off retries"),
+        ],
+        "PROBE_FAILURE_RISK": [
+            (0.0, "broker ack delayed {latency}ms, approaching health-check timeout"),
+            (0.85, "broker ack delayed {latency}ms, health-check timeout imminent"),
+        ],
+    },
+}
+
+CPU_TIMEOUT_TEMPLATES_BY_VARIANT = {
+    "transactional": "request timeout after {latency}ms while calling db, cpu starved",
+    "batch": "job queue lag {latency}ms, worker severely cpu starved",
+    "messaging": "message dispatch delayed {latency}ms, severe cpu pressure",
+}
+
+EVENT_MESSAGES = {
+    # fixed, profile-independent keyword phrases — must stay compatible
+    # with src/scripts/check_lead_time.py's regex patterns
+    "OOM_KILL_RISK": "OOMKilled - process terminated due to out-of-memory",
+    "CRASH_LOOP_RISK": "CrashLoopBackOff: container restarted {restart_count} times",
+    "PROBE_FAILURE_RISK": "Liveness probe failed: timeout after {latency}ms",
+    "CPU_OVERLOAD_RISK": "CPU throttling: usage {cpu_pct}% exceeds limit, container throttled",
+}
+
+
+def render_normal_message(profile, rng):
+    variant = profile["message_variant"]
+    if rng.random() < BENIGN_WARN_PROBABILITY:
+        return "WARN", BENIGN_WARN_MESSAGES_BY_VARIANT[variant]
+    level, template = rng.choice(NORMAL_MESSAGES_BY_VARIANT[variant])
+    message = template.format(
+        n=rng.randint(1000, 9999),
+        ttl=rng.randint(60, 3600),
+        host="db.internal",
+        port=rng.choice([5432, 9000]),
+        method=rng.choice(["GET", "POST"]),
+        path=rng.choice(["/checkout", "/api/v1/orders", "/login"]),
+        rand_latency=rng.randint(80, 400),
+    )
+    return level, message
+
+
+def build_format_args(metrics, profile, restart_count, rng):
+    mem_pct = 0
+    if profile.get("memory_limit_bytes"):
+        mem_pct = round(metrics["memory_bytes"] / profile["memory_limit_bytes"] * 100)
+    cpu_pct = 0
+    if profile.get("cpu_limit_millicores"):
+        cpu_pct = round(metrics["cpu_millicores"] / profile["cpu_limit_millicores"] * 100)
+    return {
+        "mem_pct": mem_pct,
+        "cpu_pct": cpu_pct,
+        "gc_ms": rng.randint(200, 900),
+        "latency": round(metrics["latency_ms"]),
+        "restart_count": restart_count,
+    }
+
+
+def render_precursor_message(profile, category, progress, format_args, rng):
+    variant = profile["message_variant"]
+    if category == "CPU_OVERLOAD_RISK":
+        # CPU starvation shouldn't announce itself on every single tick —
+        # the probability of a timeout-flavored line rises with progress,
+        # so early precursor still looks mostly like normal traffic
+        timeout_probability = min(1.0, 0.2 + 0.8 * progress)
+        if rng.random() < timeout_probability:
+            return CPU_TIMEOUT_TEMPLATES_BY_VARIANT[variant].format(**format_args)
+        _, message = render_normal_message(profile, rng)
+        return message
+
+    options = PRECURSOR_TEMPLATES_BY_VARIANT[variant][category]
+    chosen = options[0][1]
+    for threshold, template in options:
+        if progress >= threshold:
+            chosen = template
+    return chosen.format(**format_args)
+
+
+def render_event_message(category, format_args):
+    return EVENT_MESSAGES[category].format(**format_args)
+
+
+def _error_probability(progress):
+    return max(0.0, min(0.7, (progress - 0.5) * 1.4))
+
+
+def _warn_probability(progress):
+    return max(0.0, min(0.9, 0.1 + progress * 0.7))
+
+
+def log_level_for_phase(phase, progress, rng):
+    if phase == "event":
+        return "ERROR"
+    if phase == "recovery":
+        return "WARN"
+    if phase != "precursor":
+        return "INFO"
+    roll = rng.random()
+    if roll < _error_probability(progress):
+        return "ERROR"
+    if roll < _warn_probability(progress):
+        return "WARN"
+    return "INFO"

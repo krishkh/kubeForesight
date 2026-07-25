@@ -12,6 +12,13 @@ from generate_synthetic_logs import (
     compute_metrics,
     schedule_restart_attempts,
     restart_count_at,
+    render_normal_message,
+    build_format_args,
+    render_precursor_message,
+    render_event_message,
+    log_level_for_phase,
+    _error_probability,
+    _warn_probability,
 )
 
 EXAMPLE_EPISODE = {
@@ -287,6 +294,134 @@ def test_schedule_restart_attempts_doubles_backoff_until_capped():
     ep = {"precursor_start_s": 0.0, "event_time_s": 500.0}
     attempts = schedule_restart_attempts(ep)
     assert attempts == [0.0, 10.0, 30.0, 70.0, 150.0, 310.0]
+
+
+class FixedRollRNG:
+    """Deterministic stand-in exposing only .random() with a fixed value."""
+    def __init__(self, roll):
+        self.roll = roll
+
+    def random(self):
+        return self.roll
+
+
+def test_render_normal_message_has_no_unfilled_placeholders():
+    profile = PROFILES[0]
+    rng = random.Random(1)
+    for _ in range(50):
+        level, message = render_normal_message(profile, rng)
+        assert level in ("INFO", "DEBUG", "WARN")
+        assert "{" not in message and "}" not in message
+        assert len(message) > 0
+
+
+def test_render_normal_message_benign_warn_rate_is_rare():
+    profile = PROFILES[0]
+    rng = random.Random(7)
+    levels = [render_normal_message(profile, rng)[0] for _ in range(5000)]
+    warn_rate = levels.count("WARN") / len(levels)
+    assert warn_rate < 0.05  # configured at 1%, allow sampling slack
+
+
+def test_render_normal_message_differs_across_profiles():
+    rng_a = random.Random(3)
+    rng_b = random.Random(3)
+    messages_a = {render_normal_message(PROFILES[0], rng_a)[1] for _ in range(20)}
+    messages_b = {render_normal_message(PROFILES[1], rng_b)[1] for _ in range(20)}
+    assert messages_a.isdisjoint(messages_b)
+
+
+def test_build_format_args_computes_percentages_and_carries_values():
+    metrics = {"memory_bytes": 256.0, "cpu_millicores": 50.0, "latency_ms": 120.0}
+    profile = {"memory_limit_bytes": 512.0, "cpu_limit_millicores": 100.0}
+    rng = random.Random(1)
+    args = build_format_args(metrics, profile, restart_count=2, rng=rng)
+    assert args["mem_pct"] == 50
+    assert args["cpu_pct"] == 50
+    assert args["latency"] == 120
+    assert args["restart_count"] == 2
+    assert 200 <= args["gc_ms"] <= 900
+
+
+def test_render_precursor_message_selects_by_progress_threshold():
+    profile = PROFILES[0]
+    args = {"mem_pct": 90, "gc_ms": 500, "latency": 100, "restart_count": 0, "cpu_pct": 50}
+    early = render_precursor_message(profile, "OOM_KILL_RISK", 0.1, args, random.Random(1))
+    late = render_precursor_message(profile, "OOM_KILL_RISK", 0.9, args, random.Random(1))
+    assert "GC pause" in early
+    assert "heap pressure high" in late
+    assert "{" not in early and "{" not in late
+
+
+def test_render_precursor_message_covers_three_keyword_categories_for_every_profile():
+    args = {"mem_pct": 50, "gc_ms": 300, "latency": 200, "restart_count": 1, "cpu_pct": 40}
+    for profile in PROFILES:
+        for category in ("OOM_KILL_RISK", "CRASH_LOOP_RISK", "PROBE_FAILURE_RISK"):
+            message = render_precursor_message(profile, category, 0.5, args, random.Random(1))
+            assert isinstance(message, str) and len(message) > 0
+            assert "{" not in message
+
+
+def test_render_precursor_message_cpu_overload_timeout_probability_rises_with_progress():
+    profile = PROFILES[0]
+    args = {"mem_pct": 50, "gc_ms": 300, "latency": 200, "restart_count": 0, "cpu_pct": 90}
+    rng = random.Random(42)
+    low_progress_timeouts = sum(
+        1 for _ in range(500)
+        if "cpu starved" in render_precursor_message(profile, "CPU_OVERLOAD_RISK", 0.0, args, rng)
+    )
+    high_progress_timeouts = sum(
+        1 for _ in range(500)
+        if "cpu starved" in render_precursor_message(profile, "CPU_OVERLOAD_RISK", 1.0, args, rng)
+    )
+    assert high_progress_timeouts > low_progress_timeouts
+
+
+def test_render_precursor_message_business_vocabulary_differs_across_profiles():
+    args = {"mem_pct": 90, "gc_ms": 500, "latency": 100, "restart_count": 0, "cpu_pct": 50}
+    message_a = render_precursor_message(PROFILES[0], "OOM_KILL_RISK", 0.9, args, random.Random(1))
+    message_b = render_precursor_message(PROFILES[1], "OOM_KILL_RISK", 0.9, args, random.Random(1))
+    assert message_a != message_b
+
+
+def test_render_event_message_fills_placeholders_for_all_categories():
+    args = {"restart_count": 4, "latency": 500, "cpu_pct": 97, "mem_pct": 99}
+    assert render_event_message("OOM_KILL_RISK", args) == "OOMKilled - process terminated due to out-of-memory"
+    assert render_event_message("CRASH_LOOP_RISK", args) == "CrashLoopBackOff: container restarted 4 times"
+    assert render_event_message("PROBE_FAILURE_RISK", args) == "Liveness probe failed: timeout after 500ms"
+    assert render_event_message("CPU_OVERLOAD_RISK", args) == "CPU throttling: usage 97% exceeds limit, container throttled"
+
+
+def test_error_and_warn_probability_increase_monotonically_with_progress():
+    progresses = [0.0, 0.25, 0.5, 0.75, 1.0]
+    error_probs = [_error_probability(p) for p in progresses]
+    warn_probs = [_warn_probability(p) for p in progresses]
+    assert error_probs == sorted(error_probs)
+    assert warn_probs == sorted(warn_probs)
+    for e, w in zip(error_probs, warn_probs):
+        assert e <= w
+
+
+def test_log_level_for_phase_event_always_error_regardless_of_roll():
+    assert log_level_for_phase("event", 1.0, FixedRollRNG(0.99)) == "ERROR"
+
+
+def test_log_level_for_phase_recovery_always_warn_regardless_of_roll():
+    assert log_level_for_phase("recovery", 1.0, FixedRollRNG(0.01)) == "WARN"
+
+
+def test_log_level_for_phase_normal_always_info():
+    assert log_level_for_phase("normal", 0.0, FixedRollRNG(0.0)) == "INFO"
+
+
+def test_log_level_for_phase_precursor_low_progress_mid_roll_is_info():
+    # progress=0.0 -> error_p=0.0, warn_p=0.1; roll=0.5 exceeds both
+    assert log_level_for_phase("precursor", 0.0, FixedRollRNG(0.5)) == "INFO"
+
+
+def test_log_level_for_phase_precursor_high_progress_low_roll_is_error():
+    # progress=1.0 -> error_p=0.7; roll=0.1 is below it
+    assert log_level_for_phase("precursor", 1.0, FixedRollRNG(0.1)) == "ERROR"
 
 
 def test_restart_count_at_matches_attempt_boundaries():
