@@ -1,0 +1,57 @@
+{
+  "window_start": "2026-07-26T09:00:00Z",
+  "window_end": "2026-07-26T09:01:00Z",
+  "baseline": {
+    "memory_bytes": 310000000,
+    "cpu_millicores": 145,
+    "latency_ms": 85
+  },
+  "metrics": [
+    {
+      "timestamp": "2026-07-26T09:00:00Z",
+      "cpu_millicores": 142,
+      "cpu_limit_millicores": 900,
+      "memory_bytes": 307000000,
+      "memory_limit_bytes": 1200000000,
+      "latency_ms": 82
+    },
+    {
+      "timestamp": "2026-07-26T09:00:15Z",
+      "cpu_millicores": 151,
+      "cpu_limit_millicores": 900,
+      "memory_bytes": 312000000,
+      "memory_limit_bytes": 1200000000,
+      "latency_ms": 88
+    },
+    {
+      "timestamp": "2026-07-26T09:00:30Z",
+      "cpu_millicores": 147,
+      "cpu_limit_millicores": 900,
+      "memory_bytes": 309000000,
+      "memory_limit_bytes": 1200000000,
+      "latency_ms": 84
+    },
+    {
+      "timestamp": "2026-07-26T09:00:45Z",
+      "cpu_millicores": 144,
+      "cpu_limit_millicores": 900,
+      "memory_bytes": 311000000,
+      "memory_limit_bytes": 1200000000,
+      "latency_ms": 86
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-07-26T09:00:08Z",
+      "log_level": "INFO",
+      "message": "catalog refresh completed successfully"
+    },
+    {
+      "timestamp": "2026-07-26T09:00:37Z",
+      "log_level": "DEBUG",
+      "message": "connection pool contains twelve idle workers"
+    }
+  ],
+  "events": [],
+  "actual_class": "NORMAL"
+}

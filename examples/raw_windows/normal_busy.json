@@ -1,0 +1,70 @@
+{
+  "window_start": "2026-07-26T09:05:00Z",
+  "window_end": "2026-07-26T09:06:00Z",
+  "baseline": {
+    "memory_bytes": 680000000,
+    "cpu_millicores": 390,
+    "latency_ms": 180
+  },
+  "metrics": [
+    {
+      "timestamp": "2026-07-26T09:05:00Z",
+      "cpu_millicores": 405,
+      "cpu_limit_millicores": 1600,
+      "memory_bytes": 684000000,
+      "memory_limit_bytes": 2000000000,
+      "latency_ms": 175
+    },
+    {
+      "timestamp": "2026-07-26T09:05:15Z",
+      "cpu_millicores": 438,
+      "cpu_limit_millicores": 1600,
+      "memory_bytes": 695000000,
+      "memory_limit_bytes": 2000000000,
+      "latency_ms": 193
+    },
+    {
+      "timestamp": "2026-07-26T09:05:30Z",
+      "cpu_millicores": 421,
+      "cpu_limit_millicores": 1600,
+      "memory_bytes": 691000000,
+      "memory_limit_bytes": 2000000000,
+      "latency_ms": 187
+    },
+    {
+      "timestamp": "2026-07-26T09:05:45Z",
+      "cpu_millicores": 447,
+      "cpu_limit_millicores": 1600,
+      "memory_bytes": 702000000,
+      "memory_limit_bytes": 2000000000,
+      "latency_ms": 201
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-07-26T09:05:04Z",
+      "log_level": "INFO",
+      "message": "received scheduled invoice batch"
+    },
+    {
+      "timestamp": "2026-07-26T09:05:22Z",
+      "log_level": "INFO",
+      "message": "processed 250 invoices"
+    },
+    {
+      "timestamp": "2026-07-26T09:05:51Z",
+      "log_level": "INFO",
+      "message": "batch acknowledged by downstream service"
+    }
+  ],
+  "events": [
+    {
+      "timestamp": "2026-07-26T09:05:10Z",
+      "type": "Normal",
+      "reason": "Pulled",
+      "message": "container image already present",
+      "count": 1
+    }
+  ],
+  "actual_class": "NORMAL"
+}

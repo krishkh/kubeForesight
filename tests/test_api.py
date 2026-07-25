@@ -87,5 +87,91 @@ def test_predict_success_with_loaded_fixture_model(tmp_path):
     body = response.json()
     assert body["predicted_class"] in CLASSES
     assert body["stage1_is_anomaly"] is True
+    assert 0 <= body["stage2_probability_margin"] <= 1
+    assert isinstance(body["stage2_is_uncertain"], bool)
     assert set(body["class_probabilities"]) == set(CLASSES)
     assert sum(body["class_probabilities"].values()) == pytest.approx(1.0)
+
+
+def _raw_window_payload():
+    return {
+        "window_start": "2026-01-01T10:00:00Z",
+        "window_end": "2026-01-01T10:01:00Z",
+        "baseline": {
+            "memory_bytes": 400_000_000,
+            "cpu_millicores": 200,
+            "latency_ms": 400,
+        },
+        "metrics": [
+            {
+                "timestamp": f"2026-01-01T10:00:{second:02d}Z",
+                "cpu_millicores": cpu,
+                "cpu_limit_millicores": 800,
+                "memory_bytes": memory,
+                "memory_limit_bytes": 1_000_000_000,
+                "latency_ms": latency,
+            }
+            for second, cpu, memory, latency in [
+                (0, 400, 410_000_000, 500),
+                (15, 520, 420_000_000, 700),
+                (30, 650, 430_000_000, 1_000),
+                (45, 760, 440_000_000, 1_400),
+            ]
+        ],
+        "logs": [
+            {
+                "timestamp": "2026-01-01T10:00:05Z",
+                "log_level": "INFO",
+                "message": "processing image batch",
+            },
+            {
+                "timestamp": "2026-01-01T10:00:25Z",
+                "log_level": "WARN",
+                "message": "render operation slow, approaching timeout",
+            },
+            {
+                "timestamp": "2026-01-01T10:00:48Z",
+                "log_level": "ERROR",
+                "message": "request timeout: render deadline exceeded",
+            },
+        ],
+        "events": [],
+        "actual_class": "CPU_OVERLOAD_RISK",
+    }
+
+
+def test_predict_raw_window_engineers_features_and_compares_actual_class(
+    tmp_path,
+):
+    model_dir = tmp_path / "models"
+    _write_small_model_bundle(model_dir)
+    app = create_app(model_dir)
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/predict/raw-window", json=_raw_window_payload()
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["actual_class"] == "CPU_OVERLOAD_RISK"
+    assert body["matches_actual"] == (
+        body["predicted_class"] == body["actual_class"]
+    )
+    assert set(body["engineered_features"]) == set(FEATURE_COLUMNS)
+    assert body["engineered_features"]["cpu_pct_slope"] > 0
+    assert body["engineered_features"]["timeout_density"] > 0
+
+
+def test_predict_raw_window_rejects_non_60_second_window(tmp_path):
+    model_dir = tmp_path / "models"
+    _write_small_model_bundle(model_dir)
+    payload = _raw_window_payload()
+    payload["window_end"] = "2026-01-01T10:02:00Z"
+    app = create_app(model_dir)
+
+    with TestClient(app) as client:
+        response = client.post("/predict/raw-window", json=payload)
+
+    assert response.status_code == 422
+    assert "exactly 60 seconds" in response.json()["detail"]

@@ -1,0 +1,75 @@
+{
+  "window_start": "2026-07-26T10:00:00Z",
+  "window_end": "2026-07-26T10:01:00Z",
+  "baseline": {
+    "memory_bytes": 520000000,
+    "cpu_millicores": 260,
+    "latency_ms": 130
+  },
+  "metrics": [
+    {
+      "timestamp": "2026-07-26T10:00:00Z",
+      "cpu_millicores": 275,
+      "cpu_limit_millicores": 1200,
+      "memory_bytes": 790000000,
+      "memory_limit_bytes": 1500000000,
+      "latency_ms": 155
+    },
+    {
+      "timestamp": "2026-07-26T10:00:15Z",
+      "cpu_millicores": 301,
+      "cpu_limit_millicores": 1200,
+      "memory_bytes": 1010000000,
+      "memory_limit_bytes": 1500000000,
+      "latency_ms": 198
+    },
+    {
+      "timestamp": "2026-07-26T10:00:30Z",
+      "cpu_millicores": 328,
+      "cpu_limit_millicores": 1200,
+      "memory_bytes": 1240000000,
+      "memory_limit_bytes": 1500000000,
+      "latency_ms": 270
+    },
+    {
+      "timestamp": "2026-07-26T10:00:45Z",
+      "cpu_millicores": 352,
+      "cpu_limit_millicores": 1200,
+      "memory_bytes": 1435000000,
+      "memory_limit_bytes": 1500000000,
+      "latency_ms": 390
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-07-26T10:00:07Z",
+      "log_level": "INFO",
+      "message": "loading customer graph into worker"
+    },
+    {
+      "timestamp": "2026-07-26T10:00:24Z",
+      "log_level": "WARN",
+      "message": "heap pressure increased during graph expansion"
+    },
+    {
+      "timestamp": "2026-07-26T10:00:41Z",
+      "log_level": "ERROR",
+      "message": "memory allocation denied while creating adjacency index"
+    },
+    {
+      "timestamp": "2026-07-26T10:00:53Z",
+      "log_level": "ERROR",
+      "message": "worker stopped under memory pressure"
+    }
+  ],
+  "events": [
+    {
+      "timestamp": "2026-07-26T10:00:56Z",
+      "type": "Warning",
+      "reason": "Killing",
+      "message": "container exceeded its memory allowance",
+      "count": 1
+    }
+  ],
+  "actual_class": "OOM_KILL_RISK"
+}

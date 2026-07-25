@@ -1,0 +1,62 @@
+{
+  "window_start": "2026-07-26T09:10:00Z",
+  "window_end": "2026-07-26T09:11:00Z",
+  "baseline": {
+    "memory_bytes": 255000000,
+    "cpu_millicores": 110,
+    "latency_ms": 65
+  },
+  "metrics": [
+    {
+      "timestamp": "2026-07-26T09:10:00Z",
+      "cpu_millicores": 108,
+      "cpu_limit_millicores": 700,
+      "memory_bytes": 252000000,
+      "memory_limit_bytes": 900000000,
+      "latency_ms": 63
+    },
+    {
+      "timestamp": "2026-07-26T09:10:15Z",
+      "cpu_millicores": 136,
+      "cpu_limit_millicores": 700,
+      "memory_bytes": 261000000,
+      "memory_limit_bytes": 900000000,
+      "latency_ms": 79
+    },
+    {
+      "timestamp": "2026-07-26T09:10:30Z",
+      "cpu_millicores": 119,
+      "cpu_limit_millicores": 700,
+      "memory_bytes": 258000000,
+      "memory_limit_bytes": 900000000,
+      "latency_ms": 70
+    },
+    {
+      "timestamp": "2026-07-26T09:10:45Z",
+      "cpu_millicores": 112,
+      "cpu_limit_millicores": 700,
+      "memory_bytes": 256000000,
+      "memory_limit_bytes": 900000000,
+      "latency_ms": 66
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-07-26T09:10:06Z",
+      "log_level": "INFO",
+      "message": "starting cache reconciliation"
+    },
+    {
+      "timestamp": "2026-07-26T09:10:18Z",
+      "log_level": "WARN",
+      "message": "cache entry was stale and will be refreshed"
+    },
+    {
+      "timestamp": "2026-07-26T09:10:43Z",
+      "log_level": "INFO",
+      "message": "cache reconciliation completed"
+    }
+  ],
+  "events": [],
+  "actual_class": "NORMAL"
+}

@@ -1,0 +1,82 @@
+{
+  "window_start": "2026-07-26T10:10:00Z",
+  "window_end": "2026-07-26T10:11:00Z",
+  "baseline": {
+    "memory_bytes": 445000000,
+    "cpu_millicores": 230,
+    "latency_ms": 115
+  },
+  "metrics": [
+    {
+      "timestamp": "2026-07-26T10:10:00Z",
+      "cpu_millicores": 236,
+      "cpu_limit_millicores": 1300,
+      "memory_bytes": 449000000,
+      "memory_limit_bytes": 1400000000,
+      "latency_ms": 148
+    },
+    {
+      "timestamp": "2026-07-26T10:10:15Z",
+      "cpu_millicores": 251,
+      "cpu_limit_millicores": 1300,
+      "memory_bytes": 457000000,
+      "memory_limit_bytes": 1400000000,
+      "latency_ms": 390
+    },
+    {
+      "timestamp": "2026-07-26T10:10:30Z",
+      "cpu_millicores": 264,
+      "cpu_limit_millicores": 1300,
+      "memory_bytes": 466000000,
+      "memory_limit_bytes": 1400000000,
+      "latency_ms": 870
+    },
+    {
+      "timestamp": "2026-07-26T10:10:45Z",
+      "cpu_millicores": 279,
+      "cpu_limit_millicores": 1300,
+      "memory_bytes": 471000000,
+      "memory_limit_bytes": 1400000000,
+      "latency_ms": 1650
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-07-26T10:10:05Z",
+      "log_level": "INFO",
+      "message": "health route accepted dependency checks"
+    },
+    {
+      "timestamp": "2026-07-26T10:10:23Z",
+      "log_level": "WARN",
+      "message": "readiness probe failed while database pool was saturated"
+    },
+    {
+      "timestamp": "2026-07-26T10:10:39Z",
+      "log_level": "ERROR",
+      "message": "health check crossed its deadline"
+    },
+    {
+      "timestamp": "2026-07-26T10:10:52Z",
+      "log_level": "ERROR",
+      "message": "liveness probe failed on the status route"
+    }
+  ],
+  "events": [
+    {
+      "timestamp": "2026-07-26T10:10:34Z",
+      "type": "Warning",
+      "reason": "Unhealthy",
+      "message": "readiness probe returned no response",
+      "count": 2
+    },
+    {
+      "timestamp": "2026-07-26T10:10:54Z",
+      "type": "Warning",
+      "reason": "Unhealthy",
+      "message": "liveness probe returned no response",
+      "count": 1
+    }
+  ],
+  "actual_class": "PROBE_FAILURE_RISK"
+}

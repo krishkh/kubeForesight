@@ -1,0 +1,62 @@
+{
+  "window_start": "2026-01-01T10:00:00Z",
+  "window_end": "2026-01-01T10:01:00Z",
+  "baseline": {
+    "memory_bytes": 400000000,
+    "cpu_millicores": 200,
+    "latency_ms": 400
+  },
+  "metrics": [
+    {
+      "timestamp": "2026-01-01T10:00:00Z",
+      "cpu_millicores": 400,
+      "cpu_limit_millicores": 800,
+      "memory_bytes": 410000000,
+      "memory_limit_bytes": 1000000000,
+      "latency_ms": 500
+    },
+    {
+      "timestamp": "2026-01-01T10:00:15Z",
+      "cpu_millicores": 520,
+      "cpu_limit_millicores": 800,
+      "memory_bytes": 420000000,
+      "memory_limit_bytes": 1000000000,
+      "latency_ms": 700
+    },
+    {
+      "timestamp": "2026-01-01T10:00:30Z",
+      "cpu_millicores": 650,
+      "cpu_limit_millicores": 800,
+      "memory_bytes": 430000000,
+      "memory_limit_bytes": 1000000000,
+      "latency_ms": 1000
+    },
+    {
+      "timestamp": "2026-01-01T10:00:45Z",
+      "cpu_millicores": 760,
+      "cpu_limit_millicores": 800,
+      "memory_bytes": 440000000,
+      "memory_limit_bytes": 1000000000,
+      "latency_ms": 1400
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-01-01T10:00:05Z",
+      "log_level": "INFO",
+      "message": "processing image batch"
+    },
+    {
+      "timestamp": "2026-01-01T10:00:25Z",
+      "log_level": "WARN",
+      "message": "render operation slow, approaching timeout"
+    },
+    {
+      "timestamp": "2026-01-01T10:00:48Z",
+      "log_level": "ERROR",
+      "message": "request timeout: render deadline exceeded"
+    }
+  ],
+  "events": [],
+  "actual_class": "CPU_OVERLOAD_RISK"
+}

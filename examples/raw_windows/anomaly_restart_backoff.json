@@ -1,0 +1,82 @@
+{
+  "window_start": "2026-07-26T10:05:00Z",
+  "window_end": "2026-07-26T10:06:00Z",
+  "baseline": {
+    "memory_bytes": 360000000,
+    "cpu_millicores": 175,
+    "latency_ms": 95
+  },
+  "metrics": [
+    {
+      "timestamp": "2026-07-26T10:05:00Z",
+      "cpu_millicores": 181,
+      "cpu_limit_millicores": 1000,
+      "memory_bytes": 365000000,
+      "memory_limit_bytes": 1100000000,
+      "latency_ms": 102
+    },
+    {
+      "timestamp": "2026-07-26T10:05:15Z",
+      "cpu_millicores": 92,
+      "cpu_limit_millicores": 1000,
+      "memory_bytes": 231000000,
+      "memory_limit_bytes": 1100000000,
+      "latency_ms": 410
+    },
+    {
+      "timestamp": "2026-07-26T10:05:30Z",
+      "cpu_millicores": 169,
+      "cpu_limit_millicores": 1000,
+      "memory_bytes": 349000000,
+      "memory_limit_bytes": 1100000000,
+      "latency_ms": 121
+    },
+    {
+      "timestamp": "2026-07-26T10:05:45Z",
+      "cpu_millicores": 71,
+      "cpu_limit_millicores": 1000,
+      "memory_bytes": 208000000,
+      "memory_limit_bytes": 1100000000,
+      "latency_ms": 530
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-07-26T10:05:03Z",
+      "log_level": "INFO",
+      "message": "starting payment reconciliation worker"
+    },
+    {
+      "timestamp": "2026-07-26T10:05:13Z",
+      "log_level": "ERROR",
+      "message": "worker exited after configuration validation failed"
+    },
+    {
+      "timestamp": "2026-07-26T10:05:28Z",
+      "log_level": "WARN",
+      "message": "restarting container after unexpected termination"
+    },
+    {
+      "timestamp": "2026-07-26T10:05:44Z",
+      "log_level": "ERROR",
+      "message": "startup failed again; retry backing off"
+    }
+  ],
+  "events": [
+    {
+      "timestamp": "2026-07-26T10:05:20Z",
+      "type": "Warning",
+      "reason": "BackOff",
+      "message": "back-off restarting failed container",
+      "count": 3
+    },
+    {
+      "timestamp": "2026-07-26T10:05:50Z",
+      "type": "Warning",
+      "reason": "BackOff",
+      "message": "back-off restarting failed container",
+      "count": 5
+    }
+  ],
+  "actual_class": "CRASH_LOOP_RISK"
+}

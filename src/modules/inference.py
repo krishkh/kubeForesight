@@ -43,10 +43,21 @@ def predict_feature_window(
         class_name: float(prediction.get(f"probability_{class_name}", 0.0))
         for class_name in bundle["classes"]
     }
+    ranked_probabilities = sorted(probabilities.values(), reverse=True)
+    probability_margin = (
+        ranked_probabilities[0] - ranked_probabilities[1]
+        if len(ranked_probabilities) > 1
+        else ranked_probabilities[0]
+    )
+    stage2_confidence = float(prediction["stage2_confidence"])
     return {
         "predicted_class": str(prediction["predicted_class"]),
         "stage1_is_anomaly": bool(prediction["stage1_is_anomaly"]),
         "stage1_anomaly_score": float(prediction["stage1_anomaly_score"]),
-        "stage2_confidence": float(prediction["stage2_confidence"]),
+        "stage2_confidence": stage2_confidence,
+        "stage2_probability_margin": probability_margin,
+        "stage2_is_uncertain": (
+            stage2_confidence < 0.55 or probability_margin < 0.10
+        ),
         "class_probabilities": probabilities,
     }
