@@ -7,7 +7,9 @@
 > **Learning guides:** See [`WALKTHROUGH.md`](WALKTHROUGH.md) for a
 > beginner-friendly training explanation and
 > [`POC_RESULTS_EXPLAINED.md`](POC_RESULTS_EXPLAINED.md) for a plain-language
-> interpretation of the POC results, evidence, and limitations.
+> interpretation of the POC results, evidence, and limitations. See
+> [`REPORTS_GUIDE.md`](REPORTS_GUIDE.md) for a file-by-file explanation of
+> the generated evaluation reports.
 
 ## What this project is
 
@@ -191,6 +193,12 @@ python src/scripts/train_poc.py --held-out-profile image-processor
 ```
 
 Run the API:
+
+```powershell
+uv run dev
+```
+
+or directly:
 
 ```powershell
 uvicorn api.main:app --app-dir src --reload

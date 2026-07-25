@@ -8,7 +8,21 @@ Run all commands from the repository root.
 
 ## 1. Create the virtual environment
 
-### Windows Git Bash
+### Recommended: let `uv` manage it
+
+From Windows Git Bash, PowerShell, Linux, or macOS:
+
+```bash
+uv sync --extra dev
+```
+
+This creates `.venv` when needed, installs the project and development
+dependencies, and synchronizes them with `uv.lock`. You do not need to activate
+the environment before using commands that begin with `uv run`.
+
+### Alternative: create it manually
+
+#### Windows Git Bash
 
 ```bash
 python -m venv .venv
@@ -17,7 +31,7 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-### Linux or macOS Bash
+#### Linux or macOS Bash
 
 ```bash
 python3 -m venv .venv
@@ -45,7 +59,7 @@ existing environment with the appropriate `source` command above.
 python -m pytest -q
 ```
 
-The current expected result is 90 passing tests.
+The current expected result is 95 passing tests.
 
 ## 3. Generate the synthetic dataset
 
@@ -112,6 +126,18 @@ artifacts/reports/metrics.json
 
 ## 6. Start FastAPI with Uvicorn
 
+The shortest development command when using `uv` is:
+
+```bash
+uv run dev
+```
+
+This project defines `dev` as a console entry point in `pyproject.toml`,
+similar in purpose to `npm run dev`. `uv run` ensures the project environment
+is synchronized before starting the server.
+
+The equivalent direct Uvicorn command is:
+
 ```bash
 uvicorn api.main:app --app-dir src --host 127.0.0.1 --port 8000 --reload
 ```
@@ -164,9 +190,57 @@ The response contains:
 - final predicted class,
 - Stage 1 anomaly decision and score,
 - Stage 2 confidence,
+- the margin between the two most likely fault classes,
+- an explicit Stage 2 uncertainty flag,
 - probabilities for all five classes.
 
-## 8. Quick start for an existing checkout
+## 8. Predict directly from raw telemetry
+
+`POST /predict/raw-window` accepts one complete 60-second telemetry window.
+It performs the same feature engineering used during training and then sends
+the resulting features through the saved model.
+
+The request contains:
+
+- `window_start` and `window_end`, exactly 60 seconds apart,
+- the pod's normal memory, CPU, and latency baseline,
+- at least two metric samples,
+- zero or more application log samples,
+- zero or more Kubernetes Event samples,
+- an optional known `actual_class`.
+
+All timestamps must include a timezone and fall inside
+`[window_start, window_end)`.
+
+A ready-to-run CPU-overload example is stored at:
+
+```text
+examples/raw_window_cpu.json
+```
+
+With Uvicorn running, send it using:
+
+```bash
+curl -X POST \
+  "http://127.0.0.1:8000/predict/raw-window" \
+  -H "Content-Type: application/json" \
+  --data-binary @examples/raw_window_cpu.json
+```
+
+The response includes the generated `engineered_features`, the anomaly
+decision, final fault category, probabilities, and:
+
+```json
+{
+  "actual_class": "CPU_OVERLOAD_RISK",
+  "matches_actual": true
+}
+```
+
+Remove `actual_class` when the real answer is not known. This field only
+compares the answer; it does not retrain or update the model.
+
+## 9. Quick start for an existing checkout
 
 If `.venv`, the synthetic CSVs, and the trained artifacts already exist:
 
@@ -174,14 +248,14 @@ If `.venv`, the synthetic CSVs, and the trained artifacts already exist:
 
 ```bash
 source .venv/Scripts/activate
-uvicorn api.main:app --app-dir src --reload
+uv run dev
 ```
 
 ### Linux or macOS
 
 ```bash
 source .venv/bin/activate
-uvicorn api.main:app --app-dir src --reload
+uv run dev
 ```
 
 Then open <http://127.0.0.1:8000/docs>.
