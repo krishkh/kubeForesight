@@ -1,0 +1,14 @@
+{
+  "in_distribution": {
+    "windows": 12019,
+    "stage1_normal_false_positive_rate": 0.10085873042599765,
+    "stage1_risk_recall": 0.9361702127659575,
+    "stage1_stage2_disagreement_rate": 0.09900990099009901
+  },
+  "held_out": {
+    "windows": 17154,
+    "stage1_normal_false_positive_rate": 0.1026962962962963,
+    "stage1_risk_recall": 0.946236559139785,
+    "stage1_stage2_disagreement_rate": 0.08802611635770083
+  }
+}
