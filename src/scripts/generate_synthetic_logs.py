@@ -379,3 +379,75 @@ def log_level_for_phase(phase, progress, rng):
     if roll < _warn_probability(progress):
         return "WARN"
     return "INFO"
+
+
+def build_k8s_event_row(ts, namespace, pod_name, category, instant_kind, format_args, profile_name):
+    """
+    instant_kind: one of "started", "restart_attempt", "probe_check", "terminal".
+    Returns None when no k8s event applies for this (category, instant_kind)
+    combination — notably CPU_OVERLOAD_RISK's terminal instant, since real
+    Kubernetes has no event for CPU throttling (see docs/design/01-anomalies.md).
+    """
+    ts_str = ts.isoformat().replace("+00:00", "Z")
+    base = {
+        "timestamp": ts_str,
+        "namespace": namespace,
+        "involved_pod": pod_name,
+        "count": 1,
+        "profile": profile_name,
+    }
+
+    if instant_kind == "started":
+        return {**base, "type": "Normal", "reason": "Started",
+                "message": f"Started container {pod_name}"}
+
+    if instant_kind == "restart_attempt":
+        if category != "CRASH_LOOP_RISK":
+            return None
+        return {**base, "type": "Warning", "reason": "BackOff",
+                "message": "Back-off restarting failed container"}
+
+    if instant_kind == "probe_check":
+        if category != "PROBE_FAILURE_RISK":
+            return None
+        return {**base, "type": "Warning", "reason": "Unhealthy",
+                "message": f"Liveness probe failed: timeout after {format_args['latency']}ms"}
+
+    if instant_kind == "terminal":
+        if category == "OOM_KILL_RISK":
+            return {**base, "type": "Warning", "reason": "Killing",
+                    "message": f"Stopping container {pod_name}"}
+        if category == "CRASH_LOOP_RISK":
+            return {**base, "type": "Warning", "reason": "BackOff",
+                    "message": "Back-off restarting failed container"}
+        if category == "PROBE_FAILURE_RISK":
+            return {**base, "type": "Warning", "reason": "Unhealthy",
+                    "message": f"Liveness probe failed: timeout after {format_args['latency']}ms"}
+        return None  # CPU_OVERLOAD_RISK
+
+    return None
+
+
+def build_app_log_row(ts, pod_name, namespace, profile, phase, category, progress, format_args, rng):
+    if phase == "normal" or category is None:
+        level, message = render_normal_message(profile, rng)
+    elif phase == "event":
+        level = "ERROR"
+        message = render_event_message(category, format_args)
+    elif phase == "recovery":
+        level = "WARN"
+        message = f"container recovered, restart_count={format_args['restart_count']}"
+    else:  # precursor
+        level = log_level_for_phase(phase, progress, rng)
+        message = render_precursor_message(profile, category, progress, format_args, rng)
+
+    ts_str = ts.isoformat().replace("+00:00", "Z")
+    full_message = f"{ts_str} {level} [{pod_name}] {message}"
+    return {
+        "timestamp": ts_str,
+        "pod_name": pod_name,
+        "namespace": namespace,
+        "log_level": level,
+        "message": full_message,
+        "profile": profile["name"],
+    }

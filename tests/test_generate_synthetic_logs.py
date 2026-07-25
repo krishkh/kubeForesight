@@ -19,7 +19,12 @@ from generate_synthetic_logs import (
     log_level_for_phase,
     _error_probability,
     _warn_probability,
+    build_k8s_event_row,
+    build_app_log_row,
 )
+from datetime import datetime, timezone
+
+FIXED_TS = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 EXAMPLE_EPISODE = {
     "category": "OOM_KILL_RISK",
@@ -435,3 +440,94 @@ def test_restart_count_at_matches_attempt_boundaries():
     assert restart_count_at(309.0, attempts) == 5
     assert restart_count_at(310.0, attempts) == 6
     assert restart_count_at(499.0, attempts) == 6
+
+
+K8S_EVENT_FIELDS = {"timestamp", "namespace", "involved_pod", "type", "reason", "message", "count", "profile"}
+APP_LOG_FIELDS = {"timestamp", "pod_name", "namespace", "log_level", "message", "profile"}
+
+
+def test_build_k8s_event_row_started_is_normal_type():
+    row = build_k8s_event_row(FIXED_TS, "prod", "checkout-service-01", None, "started", {}, "checkout-service")
+    assert row.keys() == K8S_EVENT_FIELDS
+    assert row["type"] == "Normal"
+    assert row["reason"] == "Started"
+    assert row["timestamp"].endswith("Z")
+    assert row["profile"] == "checkout-service"
+
+
+def test_build_k8s_event_row_restart_attempt_only_fires_for_crash_loop():
+    row = build_k8s_event_row(FIXED_TS, "prod", "p-01", "CRASH_LOOP_RISK", "restart_attempt", {}, "checkout-service")
+    assert row["type"] == "Warning"
+    assert row["reason"] == "BackOff"
+    assert row["message"] == "Back-off restarting failed container"
+    assert build_k8s_event_row(FIXED_TS, "prod", "p-01", "OOM_KILL_RISK", "restart_attempt", {}, "checkout-service") is None
+    assert build_k8s_event_row(FIXED_TS, "prod", "p-01", "PROBE_FAILURE_RISK", "restart_attempt", {}, "checkout-service") is None
+    assert build_k8s_event_row(FIXED_TS, "prod", "p-01", "CPU_OVERLOAD_RISK", "restart_attempt", {}, "checkout-service") is None
+
+
+def test_build_k8s_event_row_probe_check_only_fires_for_probe_failure():
+    row = build_k8s_event_row(
+        FIXED_TS, "prod", "p-01", "PROBE_FAILURE_RISK", "probe_check", {"latency": 4000}, "checkout-service"
+    )
+    assert row["type"] == "Warning"
+    assert row["reason"] == "Unhealthy"
+    assert row["message"] == "Liveness probe failed: timeout after 4000ms"
+    assert build_k8s_event_row(FIXED_TS, "prod", "p-01", "OOM_KILL_RISK", "probe_check", {}, "checkout-service") is None
+    assert build_k8s_event_row(FIXED_TS, "prod", "p-01", "CRASH_LOOP_RISK", "probe_check", {}, "checkout-service") is None
+    assert build_k8s_event_row(FIXED_TS, "prod", "p-01", "CPU_OVERLOAD_RISK", "probe_check", {}, "checkout-service") is None
+
+
+def test_build_k8s_event_row_terminal_oom_uses_approximated_killing_reason():
+    row = build_k8s_event_row(FIXED_TS, "prod", "p-01", "OOM_KILL_RISK", "terminal", {}, "checkout-service")
+    assert row["reason"] == "Killing"
+    assert row["type"] == "Warning"
+
+
+def test_build_k8s_event_row_terminal_crash_loop_uses_backoff_reason():
+    row = build_k8s_event_row(FIXED_TS, "prod", "p-01", "CRASH_LOOP_RISK", "terminal", {}, "checkout-service")
+    assert row["reason"] == "BackOff"
+
+
+def test_build_k8s_event_row_terminal_probe_uses_unhealthy_reason():
+    row = build_k8s_event_row(FIXED_TS, "prod", "p-01", "PROBE_FAILURE_RISK", "terminal", {"latency": 5000}, "checkout-service")
+    assert row["reason"] == "Unhealthy"
+    assert row["message"] == "Liveness probe failed: timeout after 5000ms"
+
+
+def test_build_k8s_event_row_terminal_cpu_overload_returns_none():
+    # no standard k8s event exists for CPU throttling — must not fabricate one
+    row = build_k8s_event_row(FIXED_TS, "prod", "p-01", "CPU_OVERLOAD_RISK", "terminal", {}, "checkout-service")
+    assert row is None
+
+
+def test_build_app_log_row_normal_phase():
+    row = build_app_log_row(
+        FIXED_TS, "checkout-service-01", "prod", PROFILES[0],
+        "normal", None, 0.0, {}, random.Random(1),
+    )
+    assert row.keys() == APP_LOG_FIELDS
+    assert row["pod_name"] == "checkout-service-01"
+    assert row["namespace"] == "prod"
+    assert row["profile"] == "checkout-service"
+    assert row["log_level"] in ("INFO", "DEBUG", "WARN")
+    assert FIXED_TS.isoformat().replace("+00:00", "Z") in row["message"]
+
+
+def test_build_app_log_row_event_phase_uses_error_level_and_keyword():
+    args = {"restart_count": 3, "latency": 100, "mem_pct": 99, "cpu_pct": 50, "gc_ms": 300}
+    row = build_app_log_row(
+        FIXED_TS, "checkout-service-01", "prod", PROFILES[0],
+        "event", "OOM_KILL_RISK", 1.0, args, random.Random(1),
+    )
+    assert row["log_level"] == "ERROR"
+    assert "OOMKilled" in row["message"]
+
+
+def test_build_app_log_row_precursor_phase_uses_profile_wording():
+    args = {"restart_count": 0, "latency": 100, "mem_pct": 40, "cpu_pct": 30, "gc_ms": 300}
+    row = build_app_log_row(
+        FIXED_TS, "checkout-service-01", "prod", PROFILES[0],
+        "precursor", "OOM_KILL_RISK", 0.2, args, FixedRollRNG(0.99),
+    )
+    assert row["log_level"] == "INFO"  # progress 0.2 -> error_p=0, warn_p=0.24; roll 0.99 > both
+    assert "memory usage" in row["message"]
