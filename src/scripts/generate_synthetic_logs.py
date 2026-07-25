@@ -64,3 +64,53 @@ PROFILES = [
         "message_variant": "messaging",
     },
 ]
+
+
+def schedule_episodes(num_episodes, categories, sim_duration_s, rng,
+                       precursor_min_s=300.0, precursor_max_s=900.0,
+                       recovery_s=120.0, category_offset=0):
+    if num_episodes < 0:
+        raise ValueError(f"num_episodes must be >= 0, got {num_episodes}")
+    if not categories:
+        raise ValueError("categories must be a non-empty list")
+    if sim_duration_s <= 0:
+        raise ValueError(f"sim_duration_s must be > 0, got {sim_duration_s}")
+    if precursor_min_s <= 0 or precursor_max_s <= 0:
+        raise ValueError(
+            f"precursor_min_s and precursor_max_s must be > 0, got "
+            f"{precursor_min_s} and {precursor_max_s}"
+        )
+    if precursor_min_s > precursor_max_s:
+        raise ValueError(
+            f"precursor_min_s ({precursor_min_s}) must be <= precursor_max_s ({precursor_max_s})"
+        )
+    if recovery_s < 0:
+        raise ValueError(f"recovery_s must be >= 0, got {recovery_s}")
+
+    if num_episodes == 0:
+        return []
+
+    segment_s = sim_duration_s / (num_episodes + 1)
+    min_segment_s = precursor_max_s + recovery_s
+    if segment_s <= min_segment_s:
+        raise ValueError(
+            f"sim_duration_s={sim_duration_s} is too short to fit {num_episodes} "
+            f"episode(s) without overlap: each segment is {segment_s:.1f}s but needs "
+            f"more than {min_segment_s:.1f}s (precursor_max_s + recovery_s). "
+            f"Increase sim_duration_s or reduce num_episodes/precursor_max_s."
+        )
+
+    episodes = []
+    for i in range(num_episodes):
+        category = categories[(i + category_offset) % len(categories)]
+        precursor_duration = rng.uniform(precursor_min_s, precursor_max_s)
+        event_time_s = segment_s * (i + 1)
+        precursor_start_s = event_time_s - precursor_duration
+        recovery_end_s = event_time_s + recovery_s
+        episodes.append({
+            "category": category,
+            "precursor_start_s": precursor_start_s,
+            "event_time_s": event_time_s,
+            "recovery_end_s": recovery_end_s,
+        })
+    return episodes

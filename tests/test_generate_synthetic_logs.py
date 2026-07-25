@@ -1,6 +1,8 @@
 import random
 
-from generate_synthetic_logs import CATEGORIES, PROFILES
+import pytest
+
+from generate_synthetic_logs import CATEGORIES, PROFILES, schedule_episodes
 
 
 def test_categories_has_four_risk_classes():
@@ -42,3 +44,84 @@ def test_profiles_have_distinct_message_variants():
     # different variants at all, rather than all pointing at one default
     variants = [p["message_variant"] for p in PROFILES]
     assert len(set(variants)) == len(variants)
+
+
+def test_schedule_episodes_assigns_categories_cyclically():
+    rng = random.Random(0)
+    episodes = schedule_episodes(6, CATEGORIES, sim_duration_s=1_000_000, rng=rng)
+    assert [ep["category"] for ep in episodes] == CATEGORIES + CATEGORIES[:2]
+
+
+def test_schedule_episodes_respects_category_offset():
+    rng = random.Random(0)
+    episodes = schedule_episodes(
+        4, CATEGORIES, sim_duration_s=1_000_000, rng=rng, category_offset=2
+    )
+    assert [ep["category"] for ep in episodes] == CATEGORIES[2:] + CATEGORIES[:2]
+
+
+def test_schedule_episodes_are_non_overlapping_and_within_bounds():
+    rng = random.Random(1)
+    sim_duration_s = 172800.0  # 48h
+    episodes = schedule_episodes(3, CATEGORIES, sim_duration_s=sim_duration_s, rng=rng)
+    assert len(episodes) == 3
+    for ep in episodes:
+        assert 0 < ep["precursor_start_s"] < ep["event_time_s"] < ep["recovery_end_s"] < sim_duration_s
+    for earlier, later in zip(episodes, episodes[1:]):
+        assert earlier["recovery_end_s"] < later["precursor_start_s"]
+
+
+def test_schedule_episodes_precursor_duration_within_configured_bounds():
+    rng = random.Random(2)
+    episodes = schedule_episodes(
+        2, CATEGORIES, sim_duration_s=172800.0, rng=rng,
+        precursor_min_s=300.0, precursor_max_s=900.0,
+    )
+    for ep in episodes:
+        duration = ep["event_time_s"] - ep["precursor_start_s"]
+        assert 300.0 <= duration <= 900.0
+
+
+def test_schedule_episodes_empty_for_zero_episodes():
+    rng = random.Random(3)
+    assert schedule_episodes(0, CATEGORIES, sim_duration_s=1000.0, rng=rng) == []
+
+
+def test_schedule_episodes_rejects_negative_episode_count():
+    with pytest.raises(ValueError):
+        schedule_episodes(-1, CATEGORIES, sim_duration_s=1000.0, rng=random.Random(0))
+
+
+def test_schedule_episodes_rejects_empty_categories():
+    with pytest.raises(ValueError):
+        schedule_episodes(1, [], sim_duration_s=1000.0, rng=random.Random(0))
+
+
+def test_schedule_episodes_rejects_non_positive_sim_duration():
+    with pytest.raises(ValueError):
+        schedule_episodes(1, CATEGORIES, sim_duration_s=0.0, rng=random.Random(0))
+    with pytest.raises(ValueError):
+        schedule_episodes(1, CATEGORIES, sim_duration_s=-10.0, rng=random.Random(0))
+
+
+def test_schedule_episodes_rejects_invalid_precursor_range():
+    with pytest.raises(ValueError):
+        schedule_episodes(
+            1, CATEGORIES, sim_duration_s=100000.0, rng=random.Random(0),
+            precursor_min_s=900.0, precursor_max_s=300.0,
+        )
+
+
+def test_schedule_episodes_rejects_negative_recovery():
+    with pytest.raises(ValueError):
+        schedule_episodes(
+            1, CATEGORIES, sim_duration_s=100000.0, rng=random.Random(0),
+            recovery_s=-1.0,
+        )
+
+
+def test_schedule_episodes_rejects_duration_too_short_for_requested_episodes():
+    # 4 episodes need segments > precursor_max_s(900) + recovery_s(120) = 1020s each,
+    # i.e. sim_duration_s > 5100s; 3600s is deliberately too short
+    with pytest.raises(ValueError):
+        schedule_episodes(4, CATEGORIES, sim_duration_s=3600.0, rng=random.Random(0))
