@@ -49,7 +49,7 @@ resampling (SMOTE etc.) — same as PLAN.md's original guidance, unchanged.
 | `max_severity_run` | app_logs (`log_level`) | longest consecutive WARN/ERROR run | Yes |
 | `escalation_flag` | app_logs (`log_level`) | 1 if window shows INFO→WARN→ERROR order | Yes |
 | `severity_keyword_density` | app_logs (`message`) | count of fixed generic error-vocabulary terms (`timeout`, `failed`, `denied`, `backoff`, `exceeded`, ...) / line count | Yes — fixed lexicon, not per-template |
-| `latency_zscore` | app_logs (`message`, parsed) | extracted `{X}ms` values via regex/Drain3 param, z-scored vs. pod's own baseline | Yes, once relative |
+| `latency_zscore` | metrics (`latency_ms`) | z-scored vs. pod's own rolling baseline | Yes, once relative |
 | Drain3 template-frequency vector | app_logs (`message`) | per-window count of each Drain3 template ID | **No — app-vocab specific, same-app only** |
 | Drain3 template novelty flag | app_logs (`message`) | 1 if window contains a template never seen before for this pod | Yes (concept transfers; dictionary doesn't) |
 
