@@ -606,3 +606,96 @@ def simulate_pod(pod_name, namespace, profile, sim_duration_s, num_episodes, see
     event_rows.sort(key=lambda r: r["timestamp"])
 
     return app_log_rows, metric_rows, event_rows, ground_truth_rows
+
+
+def build_pods(profiles):
+    pods = []
+    for profile in profiles:
+        for i in range(profile["replica_count"]):
+            namespace = profile["namespaces"][i % len(profile["namespaces"])]
+            pod_name = f"{profile['name']}-{i:02d}"
+            pods.append((pod_name, namespace, profile))
+    return pods
+
+
+def write_csv(path, rows, fieldnames):
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+
+
+def run_generation(sim_hours, episodes_per_pod, seed):
+    sim_duration_s = sim_hours * 3600
+
+    all_app_logs = []
+    all_metrics = []
+    all_events = []
+    all_ground_truth = []
+
+    for pod_index, (pod_name, namespace, profile) in enumerate(build_pods(PROFILES)):
+        app_log_rows, metric_rows, event_rows, ground_truth_rows = simulate_pod(
+            pod_name, namespace, profile, sim_duration_s, episodes_per_pod,
+            seed=seed + pod_index, category_offset=pod_index,
+        )
+        all_app_logs.extend(app_log_rows)
+        all_metrics.extend(metric_rows)
+        all_events.extend(event_rows)
+        all_ground_truth.extend(ground_truth_rows)
+
+    all_app_logs.sort(key=lambda r: r["timestamp"])
+    all_metrics.sort(key=lambda r: r["timestamp"])
+    all_events.sort(key=lambda r: r["timestamp"])
+    all_ground_truth.sort(key=lambda r: r["event_time"])
+
+    return {
+        "app_logs": all_app_logs,
+        "metrics": all_metrics,
+        "k8s_events": all_events,
+        "ground_truth": all_ground_truth,
+    }
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out-dir", default="public/dataset/synthetic")
+    parser.add_argument("--sim-hours", type=float, default=48.0)
+    parser.add_argument("--episodes-per-pod", type=int, default=4)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args(argv)
+
+    if args.sim_hours <= 0:
+        parser.error(f"--sim-hours must be > 0, got {args.sim_hours}")
+    if args.episodes_per_pod < 0:
+        parser.error(f"--episodes-per-pod must be >= 0, got {args.episodes_per_pod}")
+
+    return args
+
+
+def main():
+    args = parse_args(sys.argv[1:])
+    result = run_generation(args.sim_hours, args.episodes_per_pod, args.seed)
+
+    write_csv(os.path.join(args.out_dir, "app_logs.csv"), result["app_logs"],
+              ["timestamp", "pod_name", "namespace", "log_level", "message", "profile"])
+    write_csv(os.path.join(args.out_dir, "metrics.csv"), result["metrics"],
+              ["timestamp", "pod_name", "namespace", "cpu_millicores", "cpu_limit_millicores",
+               "memory_bytes", "memory_limit_bytes", "latency_ms", "profile"])
+    write_csv(os.path.join(args.out_dir, "k8s_events.csv"), result["k8s_events"],
+              ["timestamp", "namespace", "involved_pod", "type", "reason", "message", "count", "profile"])
+    write_csv(os.path.join(args.out_dir, "ground_truth_episodes.csv"), result["ground_truth"],
+              ["pod_name", "namespace", "profile", "category", "precursor_start", "precursor_end", "event_time"])
+
+    print(
+        f"Wrote {len(result['app_logs'])} app log rows, {len(result['metrics'])} metric rows, "
+        f"{len(result['k8s_events'])} k8s event rows, {len(result['ground_truth'])} ground truth "
+        f"episodes to {args.out_dir}"
+    )
+
+
+if __name__ == "__main__":
+    main()

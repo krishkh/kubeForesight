@@ -22,7 +22,13 @@ from generate_synthetic_logs import (
     build_k8s_event_row,
     build_app_log_row,
     simulate_pod,
+    build_pods,
+    write_csv,
+    run_generation,
+    parse_args,
+    main,
 )
+import sys
 from datetime import datetime, timedelta, timezone
 
 FIXED_TS = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -659,3 +665,94 @@ def test_simulate_pod_precursor_buildup_is_stronger_than_matched_normal_window()
             assert warn_error_rate(precursor_window) > warn_error_rate(matched_normal_window)
         checked_any = True
     assert checked_any
+
+
+def test_build_pods_uses_profile_naming_and_namespace_rotation():
+    profiles = [{
+        "name": "svc", "namespaces": ["prod", "staging"], "replica_count": 3,
+    }]
+    pods = build_pods(profiles)
+    assert [p[0] for p in pods] == ["svc-00", "svc-01", "svc-02"]
+    assert [p[1] for p in pods] == ["prod", "staging", "prod"]
+    assert pods[0][2] is profiles[0]
+
+
+def test_write_csv_creates_file_with_header_and_rows(tmp_path):
+    path = tmp_path / "sub" / "out.csv"
+    write_csv(str(path), [{"a": 1, "b": 2}, {"a": 3, "b": 4}], ["a", "b"])
+    content = path.read_text(encoding="utf-8").splitlines()
+    assert content[0] == "a,b"
+    assert content[1] == "1,2"
+    assert content[2] == "3,4"
+
+
+def test_write_csv_writes_header_only_for_empty_rows(tmp_path):
+    path = tmp_path / "empty.csv"
+    write_csv(str(path), [], ["a", "b"])
+    content = path.read_text(encoding="utf-8").splitlines()
+    assert content == ["a,b"]
+
+
+def test_run_generation_covers_all_profiles_and_categories():
+    # sim_hours=2 keeps episode segments safely above the
+    # precursor_max_s+recovery_s=1020s floor for 4 episodes/pod
+    result = run_generation(sim_hours=2.0, episodes_per_pod=4, seed=7)
+    assert set(result.keys()) == {"app_logs", "metrics", "k8s_events", "ground_truth"}
+    assert len(result["app_logs"]) > 0
+    profiles_seen = {row["profile"] for row in result["ground_truth"]}
+    assert profiles_seen == {p["name"] for p in PROFILES}
+    categories_seen = {row["category"] for row in result["ground_truth"]}
+    assert categories_seen == set(CATEGORIES)
+
+
+def test_run_generation_is_deterministic_for_same_seed():
+    result_a = run_generation(sim_hours=2.0, episodes_per_pod=4, seed=11)
+    result_b = run_generation(sim_hours=2.0, episodes_per_pod=4, seed=11)
+    assert result_a == result_b
+
+
+def test_run_generation_different_seed_changes_values_but_not_coverage():
+    result_a = run_generation(sim_hours=2.0, episodes_per_pod=4, seed=11)
+    result_b = run_generation(sim_hours=2.0, episodes_per_pod=4, seed=12)
+    assert result_a != result_b
+    # schema keys identical
+    assert result_a["app_logs"][0].keys() == result_b["app_logs"][0].keys()
+    # profile and category coverage identical regardless of seed
+    profiles_a = {row["profile"] for row in result_a["ground_truth"]}
+    profiles_b = {row["profile"] for row in result_b["ground_truth"]}
+    assert profiles_a == profiles_b == {p["name"] for p in PROFILES}
+    categories_a = {row["category"] for row in result_a["ground_truth"]}
+    categories_b = {row["category"] for row in result_b["ground_truth"]}
+    assert categories_a == categories_b == set(CATEGORIES)
+
+
+def test_parse_args_rejects_non_positive_sim_hours():
+    with pytest.raises(SystemExit):
+        parse_args(["--sim-hours", "0"])
+
+
+def test_parse_args_rejects_negative_episodes_per_pod():
+    with pytest.raises(SystemExit):
+        parse_args(["--episodes-per-pod", "-1"])
+
+
+def test_main_writes_four_csv_files_with_latency_in_metrics(tmp_path, monkeypatch):
+    out_dir = tmp_path / "synthetic"
+    monkeypatch.setattr(sys, "argv", [
+        "generate_synthetic_logs.py",
+        "--out-dir", str(out_dir),
+        "--sim-hours", "1",
+        "--episodes-per-pod", "0",
+        "--seed", "3",
+    ])
+    main()
+    for name in ("app_logs.csv", "metrics.csv", "k8s_events.csv", "ground_truth_episodes.csv"):
+        file_path = out_dir / name
+        assert file_path.exists()
+        assert file_path.stat().st_size > 0
+
+    metrics_header = (out_dir / "metrics.csv").read_text(encoding="utf-8").splitlines()[0]
+    assert metrics_header == (
+        "timestamp,pod_name,namespace,cpu_millicores,cpu_limit_millicores,"
+        "memory_bytes,memory_limit_bytes,latency_ms,profile"
+    )
