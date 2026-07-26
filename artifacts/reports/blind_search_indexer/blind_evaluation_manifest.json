@@ -1,0 +1,27 @@
+{
+  "profile": "search-indexer",
+  "seed": 20260726,
+  "simulation_hours": 48,
+  "episodes_per_pod": 4,
+  "replicas": 4,
+  "independent_episodes": 16,
+  "model_sha256": "8d24da06d463ab99746182f58fdbdc80aece59d585f93dd373ba4629fc13d3b1",
+  "model_training_profiles": [
+    "checkout-service",
+    "notification-worker"
+  ],
+  "model_held_out_profile": "image-processor",
+  "feature_windows": 22872,
+  "label_counts": {
+    "NORMAL": 22585,
+    "OOM_KILL_RISK": 80,
+    "CRASH_LOOP_RISK": 77,
+    "CPU_OVERLOAD_RISK": 70,
+    "PROBE_FAILURE_RISK": 60
+  },
+  "x_values": [
+    2,
+    3,
+    4
+  ]
+}

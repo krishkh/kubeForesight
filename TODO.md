@@ -12,14 +12,19 @@
 - [ ] Compare probability averaging with majority voting on a new validation
   set. Majority voting is the POC default because one overconfident mistake
   receives only one vote.
-- [ ] Validate the chosen x against a new untouched profile or controlled
-  Kubernetes experiment. Current held-out results are exploratory because
-  they influenced the protocol design.
+- [x] Validate x=2, x=3, and x=4 against the preregistered untouched
+  `search-indexer` profile. All detect 13/16 episodes; see
+  `docs/design/12-blind-search-indexer-results.md`.
+- [ ] Choose or tune x only with another validation source. Do not tune it on
+  `search-indexer`, because its blind result has now been revealed.
 
 ## Model validation
 
-- Investigate the current held-out CPU-overload precision of 0.147 and identify
-  which normal or other-fault windows are being classified as CPU risk.
+- Treat CPU cross-profile generalization as an open model problem. Frozen raw
+  CPU precision was 0.147 on `image-processor` and 0.151 on the untouched
+  `search-indexer` profile.
+- Investigate why three of four blind probe-failure episodes fail consecutive
+  confirmation without changing the frozen blind evaluation result.
 - Measure permutation importance on held-out data; do not rely only on Random
   Forest impurity importance.
 - Tune and validate the `stage2_is_uncertain` thresholds on a dedicated

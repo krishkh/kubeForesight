@@ -502,3 +502,24 @@ their rates remain visible in the summary.
 
 `x_window_decisions.csv` is reproducible and intentionally ignored by Git
 because it is much larger than the compact report files.
+
+## `blind_search_indexer/`
+
+This folder contains the preregistered evaluation of the frozen model on the
+untouched `search-indexer` service profile.
+
+- `blind_summary.md` gives the shortest raw-versus-x-window comparison.
+- `blind_evaluation_manifest.json` records the model hash, seed, generator
+  settings, training profiles, label counts, and evaluated x values.
+- The ordinary metrics, confusion matrix, lead-time, and prediction files have
+  the same meanings described earlier in this guide.
+- `x_window/` has the same structure described above, but only for the blind
+  profile.
+
+The large `predictions.csv` and `x_window_decisions.csv` files are reproducible
+and ignored by Git. The compact reports remain shareable.
+
+Read `docs/design/12-blind-search-indexer-results.md` before drawing a
+conclusion from these files. In particular, the roughly 99% accuracy is
+dominated by `NORMAL` windows; macro F1 and 13/16 episode detection show the
+real limitations.

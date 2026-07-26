@@ -153,6 +153,10 @@ Read `PLAN.md` for the current build status and concrete next steps. Read
   protocol, and this POC's concrete success criteria.
 - `docs/design/05-io-requirements.md` — input/output schemas, POC vs.
   target production system.
+- `docs/design/11-blind-profile-preregistration.md` — the frozen test design
+  for a service profile that did not influence development.
+- `docs/design/12-blind-search-indexer-results.md` — the honest blind result:
+  confirmed CPU generalization weakness and the x-window recall trade-off.
 
 ## Reference documents
 
@@ -219,3 +223,11 @@ The API provides `/predict/raw-window` for one 60-second window and
 `/predict/raw-series` for longer telemetry with configurable rolling x-window
 majority confirmation. Ready-to-run five-minute payloads are in
 `examples/raw_series/`.
+
+The later preregistered `search-indexer` evaluation is intentionally separate
+from model training. It confirmed that raw CPU precision does not generalize
+well across profiles (0.151), while x-window confirmation improves CPU
+precision but misses 3 of 16 independent episodes. See
+`docs/design/12-blind-search-indexer-results.md`; do not read the roughly 99%
+ordinary accuracy as a production claim because the data is overwhelmingly
+`NORMAL`.

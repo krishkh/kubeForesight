@@ -1,0 +1,17 @@
+split,pod_name,namespace,profile,category,event_time,earliest_alert_lead_time_seconds
+blind_search_indexer,search-indexer-00,prod,search-indexer,CPU_OVERLOAD_RISK,2026-01-02 14:24:00+00:00,270.0
+blind_search_indexer,search-indexer-00,prod,search-indexer,CRASH_LOOP_RISK,2026-01-01 19:12:00+00:00,210.0
+blind_search_indexer,search-indexer-00,prod,search-indexer,OOM_KILL_RISK,2026-01-01 09:36:00+00:00,360.0
+blind_search_indexer,search-indexer-00,prod,search-indexer,PROBE_FAILURE_RISK,2026-01-02 04:48:00+00:00,270.0
+blind_search_indexer,search-indexer-01,canary,search-indexer,CPU_OVERLOAD_RISK,2026-01-02 04:48:00+00:00,780.0
+blind_search_indexer,search-indexer-01,canary,search-indexer,CRASH_LOOP_RISK,2026-01-01 09:36:00+00:00,630.0
+blind_search_indexer,search-indexer-01,canary,search-indexer,OOM_KILL_RISK,2026-01-02 14:24:00+00:00,630.0
+blind_search_indexer,search-indexer-01,canary,search-indexer,PROBE_FAILURE_RISK,2026-01-01 19:12:00+00:00,540.0
+blind_search_indexer,search-indexer-02,prod,search-indexer,CPU_OVERLOAD_RISK,2026-01-01 19:12:00+00:00,450.0
+blind_search_indexer,search-indexer-02,prod,search-indexer,CRASH_LOOP_RISK,2026-01-02 14:24:00+00:00,540.0
+blind_search_indexer,search-indexer-02,prod,search-indexer,OOM_KILL_RISK,2026-01-02 04:48:00+00:00,690.0
+blind_search_indexer,search-indexer-02,prod,search-indexer,PROBE_FAILURE_RISK,2026-01-01 09:36:00+00:00,330.0
+blind_search_indexer,search-indexer-03,canary,search-indexer,CPU_OVERLOAD_RISK,2026-01-01 09:36:00+00:00,480.0
+blind_search_indexer,search-indexer-03,canary,search-indexer,CRASH_LOOP_RISK,2026-01-02 04:48:00+00:00,390.0
+blind_search_indexer,search-indexer-03,canary,search-indexer,OOM_KILL_RISK,2026-01-01 19:12:00+00:00,420.0
+blind_search_indexer,search-indexer-03,canary,search-indexer,PROBE_FAILURE_RISK,2026-01-02 14:24:00+00:00,360.0

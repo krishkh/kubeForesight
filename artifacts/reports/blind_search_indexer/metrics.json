@@ -1,0 +1,8 @@
+{
+  "blind_search_indexer": {
+    "windows": 22872,
+    "stage1_normal_false_positive_rate": 0.19973433694930262,
+    "stage1_risk_recall": 0.8815331010452961,
+    "stage1_stage2_disagreement_rate": 0.18183805526407834
+  }
+}

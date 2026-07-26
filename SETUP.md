@@ -275,7 +275,42 @@ windows and seven rolling decisions.
 Other examples cover stable normal traffic, mixed/no-consensus signals, and
 insufficient telemetry. See `examples/raw_series/README.md`.
 
-## 10. Quick start for an existing checkout
+## 10. Reproduce the frozen blind-profile evaluation
+
+This evaluates the already-trained model against `search-indexer`, a profile
+that was frozen before its results were inspected. It does not retrain the
+model.
+
+```bash
+python src/scripts/generate_synthetic_logs.py \
+  --out-dir public/dataset/blind_search_indexer \
+  --sim-hours 48 \
+  --episodes-per-pod 4 \
+  --seed 20260726 \
+  --profile-set blind-search-indexer
+
+python src/scripts/build_features.py \
+  --data-dir public/dataset/blind_search_indexer \
+  --output artifacts/blind_profile/window_features.csv \
+  --window-seconds 60 \
+  --stride-seconds 30 \
+  --normal-buffer-seconds 120
+
+python src/scripts/evaluate_blind_profile.py \
+  --features artifacts/blind_profile/window_features.csv \
+  --model-dir artifacts/models \
+  --output-dir artifacts/reports/blind_search_indexer \
+  --x 2 3 4
+
+cat artifacts/reports/blind_search_indexer/blind_summary.md
+```
+
+The authoritative interpretation is in
+`docs/design/12-blind-search-indexer-results.md`. Re-running with the same
+seed demonstrates reproducibility; changing the profile or choosing x from
+these results would no longer be a blind evaluation.
+
+## 11. Quick start for an existing checkout
 
 If `.venv`, the synthetic CSVs, and the trained artifacts already exist:
 
