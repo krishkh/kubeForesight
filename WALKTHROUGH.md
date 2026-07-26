@@ -209,7 +209,7 @@ The 57,180 rows are divided into three groups.
 
 ### Training data
 
-Approximately 28,007 windows from the earlier part of:
+Approximately 28,010 windows from the earlier part of:
 
 ```text
 checkout-service
@@ -220,7 +220,7 @@ The models learn from these rows.
 
 ### In-distribution test
 
-Approximately 12,019 later windows from the same two services.
+Approximately 12,016 later windows from the same two services.
 
 This checks whether the model works on future data from known services.
 
@@ -360,7 +360,7 @@ It provides a baseline:
 Current held-out macro F1:
 
 ```text
-Logistic Regression: 0.584
+Logistic Regression: 0.619
 ```
 
 ### Keyword-only baseline
@@ -376,8 +376,8 @@ It tests:
 Current held-out macro F1:
 
 ```text
-Keyword baseline:    0.677
-Full two-stage model: 0.838
+Keyword baseline:    0.613
+Full two-stage model: 0.789
 ```
 
 The full pipeline performs better overall.
@@ -452,9 +452,9 @@ model with excellent precision but terrible recall may miss most failures.
 Current held-out CPU result:
 
 ```text
-Precision: 0.276
-Recall:    0.964
-F1:        0.429
+Precision: 0.147
+Recall:    0.902
+F1:        0.252
 ```
 
 It catches nearly every CPU-risk window but also produces too many CPU false

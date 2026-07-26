@@ -47,9 +47,9 @@ Current model comparison:
 
 ```text
 Model                    Held-out macro F1
-Two-stage model          0.838
-Logistic Regression      0.584
-Keyword baseline         0.677
+Two-stage model          0.789
+Logistic Regression      0.619
+Keyword baseline         0.613
 ```
 
 Use this file when:
@@ -74,7 +74,7 @@ split,model,class,precision,recall,f1,support
 Example:
 
 ```text
-held_out,two_stage,OOM_KILL_RISK,0.805,0.959,0.875,73
+held_out,two_stage,OOM_KILL_RISK,0.981,0.867,0.920,60
 ```
 
 This means:
@@ -144,9 +144,9 @@ Current held-out values:
 ```json
 {
   "windows": 17154,
-  "stage1_normal_false_positive_rate": 0.1027,
-  "stage1_risk_recall": 0.9462,
-  "stage1_stage2_disagreement_rate": 0.0880
+  "stage1_normal_false_positive_rate": 0.1619,
+  "stage1_risk_recall": 0.8898,
+  "stage1_stage2_disagreement_rate": 0.1415
 }
 ```
 
@@ -163,10 +163,10 @@ held_out windows = 17,154
 Of all normal windows, how many Stage 1 incorrectly considered unusual?
 
 ```text
-0.1027 ≈ 10.27%
+0.1619 ≈ 16.19%
 ```
 
-This does not mean 10.27% became final alerts. Stage 2 can still classify an
+This does not mean 16.19% became final alerts. Stage 2 can still classify an
 unusual window as normal.
 
 Think of this as middleware forwarding some unnecessary requests to the
@@ -177,10 +177,10 @@ expensive controller.
 Of all actual risk windows, how many passed through Stage 1?
 
 ```text
-0.9462 ≈ 94.62%
+0.8898 ≈ 88.98%
 ```
 
-Approximately 5.38% of risk windows were blocked by Stage 1 and returned as
+Approximately 11% of risk windows were blocked by Stage 1 and returned as
 normal before Stage 2 could classify them.
 
 ### `stage1_stage2_disagreement_rate`
@@ -208,27 +208,29 @@ Simplified example:
 ```text
                        Predicted
 Actual              NORMAL  OOM  CRASH  PROBE  CPU
-NORMAL               16650   17      0      0  208
-OOM                       3   70      0      0    0
-CRASH                     9    0     59      0    0
+NORMAL               16593    0      0      0  316
+OOM                       6   52      0      0    2
+CRASH                    18    0     46      0    1
 ```
 
 The diagonal contains correct predictions:
 
 ```text
-NORMAL → NORMAL = 16,650
-OOM → OOM       = 70
-CRASH → CRASH   = 59
+NORMAL → NORMAL = 16,593
+OOM → OOM       = 52
+CRASH → CRASH   = 46
 ```
 
 Off-diagonal values are mistakes:
 
 ```text
-NORMAL → CPU = 208
+NORMAL → CPU = 316
 ```
 
-This means 208 normal windows were incorrectly reported as CPU overload. That
-is the main reason CPU precision is low.
+This means 316 normal windows were incorrectly reported as CPU overload. That
+is the main reason CPU precision is low — see
+[`docs/design/09-generator-realism-remediation-results.md`](docs/design/09-generator-realism-remediation-results.md)
+for why this got worse, not better, after the generator was made more realistic.
 
 Use this file when:
 
@@ -355,7 +357,7 @@ This is the full audit log.
 It contains one row for every evaluated window:
 
 ```text
-12,019 in-distribution windows
+12,016 in-distribution windows
 17,154 held-out windows
 ```
 
@@ -474,3 +476,29 @@ artifacts/models/model_bundle.joblib
 ```
 
 The report folder only explains how well that model performed.
+
+## `x_window/`
+
+This subfolder contains post-processing results for configurable rolling
+majority confirmation. It is not a separately trained model.
+
+- `x_window_summary.md` is the easiest comparison of x=2, x=3, and x=4.
+- `x_window_summary.csv` and `.json` contain headline metrics.
+- `x_window_per_class_metrics.csv` contains precision, recall, and F1.
+- `x_window_episode_lead_times.csv` records detection and confirmation lead.
+- `x_window_false_alert_runs.csv` contains contiguous confirmed false alerts.
+- `x_window_decisions.csv` contains every rolling decision.
+- `x_window_alert_events.csv` contains trigger, change, and clear events.
+- `confusion_matrix_<split>_x<n>.csv` contains each confusion matrix.
+
+Generate or refresh these files with:
+
+```bash
+python src/scripts/analyze_x_windows.py --x 2 3 4
+```
+
+`NO_CONSENSUS` and `INSUFFICIENT_DATA` produce no operational alert, while
+their rates remain visible in the summary.
+
+`x_window_decisions.csv` is reproducible and intentionally ignored by Git
+because it is much larger than the compact report files.

@@ -1,5 +1,14 @@
 # POC Validation Observations
 
+> **Superseded numbers, historical record.** This validates the model as it
+> stood right after the same-day build (held-out macro F1 0.838). The
+> generator and feature set were subsequently changed to fix the issues this
+> doc and the manual challenge set found — current numbers (held-out macro
+> F1 0.789, CPU precision 0.147) are in
+> `docs/design/09-generator-realism-remediation-results.md`. The
+> methodology and the leakage/reproducibility findings below are still
+> accurate; only the specific metric values are dated.
+
 Independent validation of the claims reported after the same-day POC build
 (labeling, windowing, features, two-stage modeling, FastAPI serving — see
 `06-poc-implementation.md` for the architecture those claims describe).

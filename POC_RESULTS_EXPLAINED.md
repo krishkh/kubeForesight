@@ -43,7 +43,7 @@ What type of unusual behavior is this?
 It returns OOM risk, crash-loop risk, probe-failure risk, CPU-overload risk,
 or possibly normal.
 
-Approximately 98.5% of the windows are normal. The first stage prevents the
+Approximately 98.5% of the windows are normal (56,330 of 57,180). The first stage prevents the
 complete category-classification path from running unnecessarily for every
 normal window.
 
@@ -103,7 +103,7 @@ complicated model may be unnecessary.
 Current held-out result:
 
 ```text
-Logistic Regression macro F1: 0.584
+Logistic Regression macro F1: 0.619
 ```
 
 ## Macro F1
@@ -121,15 +121,15 @@ macro F1 =
   (normal F1 + OOM F1 + crash F1 + probe F1 + CPU F1) / 5
 ```
 
-This prevents the 56,329 normal windows from dominating the result.
+This prevents the 56,330 normal windows from dominating the result.
 
 Current held-out result:
 
 ```text
-Two-stage model macro F1: 0.838
+Two-stage model macro F1: 0.789
 ```
 
-A value of `1.0` would be perfect. A value of `0.838` is promising for this
+A value of `1.0` would be perfect. A value of `0.789` is promising for this
 synthetic dataset, but it is not proof of production accuracy.
 
 ## Understanding the split/model table
@@ -138,9 +138,9 @@ The model-comparison table contains:
 
 ```text
 Split          Model                  Macro F1
-held_out       two_stage              0.838
-held_out       logistic_regression    0.584
-held_out       keyword_baseline       0.677
+held_out       two_stage              0.789
+held_out       logistic_regression    0.619
+held_out       keyword_baseline       0.613
 ```
 
 - `split`: which test dataset was used,
@@ -187,10 +187,10 @@ The median is the middle value: 8 minutes.
 
 Current held-out medians:
 
-- CPU overload: 14 minutes,
-- crash loop: 10.5 minutes,
-- OOM: 12 minutes,
-- probe failure: 8 minutes.
+- CPU overload: 10 minutes,
+- crash loop: 8 minutes,
+- OOM: 7.5 minutes,
+- probe failure: 7.5 minutes.
 
 ## What we gained from the POC
 
@@ -310,14 +310,17 @@ It is not production proof because:
 - the held-out set has only three episodes per category,
 - the 57,180 windows overlap, so they are not 57,180 independent
   experiments,
-- CPU precision is only `0.276`.
+- CPU precision is only `0.147`.
 
 CPU precision means:
 
-> Out of every 100 CPU alerts, only about 28 correspond to an actual CPU-risk
+> Out of every 100 CPU alerts, only about 15 correspond to an actual CPU-risk
 > window.
 
-That would create too many false alarms in production.
+That would create too many false alarms in production. The mechanism behind
+this specific weakness — and why a generator realism fix made it worse, not
+better — is documented in
+[`docs/design/09-generator-realism-remediation-results.md`](docs/design/09-generator-realism-remediation-results.md).
 
 The current outcome is:
 

@@ -1,4 +1,4 @@
-# Kubernetes Fault Prediction Using Log Anomaly Detection
+# KubeForesight: Kubernetes Fault Prediction Using Log Anomaly Detection
 
 > **Setup and execution:** See [`SETUP.md`](SETUP.md) for complete Bash
 > commands to create the virtual environment, train the models, view results,

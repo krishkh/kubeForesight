@@ -59,6 +59,33 @@ feature set — useful for in-distribution accuracy, explicitly expected
 evaluation, so its inclusion doesn't quietly inflate the headline
 generalization number.
 
+**Implementation note (this table predates the actual build — names and
+scope differ; treat `src/modules/constants.py` as the source of truth):**
+
+- **Drain3 was never implemented.** The shipped pipeline uses fixed regex
+  keyword-density features instead (`failure_keyword_density`,
+  `timeout_density`, `oom_keyword_density`, `backoff_keyword_density`,
+  `probe_keyword_density`) — no template mining, no novelty flag. Simpler
+  than this doc originally planned.
+- Actual feature names differ from this table (e.g. `mem_pct_of_limit` →
+  `mem_pct_mean`/`mem_pct_max`; `mem_zscore` → `mem_baseline_ratio_mean`/
+  `mem_baseline_ratio_max`; per-reason event counts are separate columns
+  — `backoff_event_count`, `unhealthy_event_count`, `killing_event_count`,
+  `normal_event_count`, `warning_event_count` — not one combined
+  `warn_event_count_by_reason` field).
+- A further split was added after real-world testing exposed it as
+  necessary (see `docs/design/09-generator-realism-remediation-results.md`):
+  **`STAGE2_FEATURE_COLUMNS`** (used to name the fault *type*) excludes
+  `failure_keyword_density`, `timeout_density`, `normal_event_count`, and
+  `killing_event_count` from the fuller `FEATURE_COLUMNS` set that Stage 1
+  still uses. Reason: `killing_event_count` only ever fires at the terminal
+  OOM instant, which labeling already excludes from training — so it's
+  zero-variance in every legitimate training row, and treating it as a
+  fault-type signal would only be possible via a labeling leak. The two
+  generic keyword/count features turned out to dominate feature importance
+  as shortcuts (see doc `09`) rather than genuinely discriminating between
+  fault types, so they're held back from Stage 2 specifically.
+
 ## Stage 1 — Isolation Forest (unsupervised)
 
 - Trained on `NORMAL`-labeled windows from the **training profiles only**
