@@ -192,6 +192,12 @@ python src/scripts/build_features.py
 python src/scripts/train_poc.py --held-out-profile image-processor
 ```
 
+Analyze configurable rolling confirmation:
+
+```powershell
+python src/scripts/analyze_x_windows.py --x 2 3 4
+```
+
 Run the API:
 
 ```powershell
@@ -208,3 +214,8 @@ Open `http://127.0.0.1:8000/docs` for the interactive Swagger demo.
 Evaluation tables, confusion matrices, predictions, and lead-time results are
 written to `artifacts/reports/`. The generated dataset and binary model bundle
 are reproducible local artifacts and are intentionally ignored by Git.
+
+The API provides `/predict/raw-window` for one 60-second window and
+`/predict/raw-series` for longer telemetry with configurable rolling x-window
+majority confirmation. Ready-to-run five-minute payloads are in
+`examples/raw_series/`.

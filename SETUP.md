@@ -59,7 +59,7 @@ existing environment with the appropriate `source` command above.
 python -m pytest -q
 ```
 
-The current expected result is 95 passing tests.
+The current expected result is 112 passing tests.
 
 ## 3. Generate the synthetic dataset
 
@@ -240,7 +240,42 @@ decision, final fault category, probabilities, and:
 Remove `actual_class` when the real answer is not known. This field only
 compares the answer; it does not retrain or update the model.
 
-## 9. Quick start for an existing checkout
+## 9. Analyze and test rolling x-window confirmation
+
+Generate comparison reports for two, three, and four-window confirmation:
+
+```bash
+python src/scripts/analyze_x_windows.py \
+  --predictions artifacts/reports/predictions.csv \
+  --x 2 3 4 \
+  --stride-seconds 30 \
+  --output-dir artifacts/reports/x_window
+```
+
+Read the summary:
+
+```bash
+cat artifacts/reports/x_window/x_window_summary.md
+```
+
+To send five minutes of raw telemetry through the same protocol:
+
+```bash
+curl -s -X POST \
+  "http://127.0.0.1:8000/predict/raw-series" \
+  -H "Content-Type: application/json" \
+  --data-binary @examples/raw_series/cpu_overload_five_minutes.json \
+  | python -m json.tool
+```
+
+Five minutes creates nine overlapping 60-second windows because the stride is
+30 seconds. With `confirmation_windows: 3`, the response contains two warm-up
+windows and seven rolling decisions.
+
+Other examples cover stable normal traffic, mixed/no-consensus signals, and
+insufficient telemetry. See `examples/raw_series/README.md`.
+
+## 10. Quick start for an existing checkout
 
 If `.venv`, the synthetic CSVs, and the trained artifacts already exist:
 

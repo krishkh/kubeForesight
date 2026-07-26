@@ -1,6 +1,7 @@
 # Reproducible build artifact — regenerate with the command in PLAN.md
 # (same seed + args = identical output), so it's not committed to Git.
 public/dataset/synthetic/
+public/dataset/blind_search_indexer/
 
 # Python
 .venv/
@@ -12,4 +13,8 @@ __pycache__/
 # Generated POC artifacts
 artifacts/models/
 artifacts/window_features.csv
+artifacts/blind_profile/
 artifacts/reports/predictions.csv
+artifacts/reports/x_window/x_window_decisions.csv
+artifacts/reports/blind_search_indexer/predictions.csv
+artifacts/reports/blind_search_indexer/x_window/x_window_decisions.csv

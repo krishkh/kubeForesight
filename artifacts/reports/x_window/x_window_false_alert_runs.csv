@@ -1,0 +1,6 @@
+split,x,pod_name,namespace,predicted_class,run_length,run_start,run_end
+held_out,3,image-processor-01,prod,CPU_OVERLOAD_RISK,1,2026-01-01 03:46:30+00:00,2026-01-01 03:46:30+00:00
+held_out,3,image-processor-01,prod,CPU_OVERLOAD_RISK,1,2026-01-01 18:43:00+00:00,2026-01-01 18:43:00+00:00
+held_out,3,image-processor-02,prod,CPU_OVERLOAD_RISK,1,2026-01-01 02:13:30+00:00,2026-01-01 02:13:30+00:00
+held_out,3,image-processor-02,prod,CPU_OVERLOAD_RISK,1,2026-01-01 14:13:30+00:00,2026-01-01 14:13:30+00:00
+held_out,3,image-processor-02,prod,CPU_OVERLOAD_RISK,1,2026-01-02 18:43:30+00:00,2026-01-02 18:43:30+00:00

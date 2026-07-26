@@ -2,19 +2,19 @@
 
 ## Multi-window alert confirmation
 
-- Add a raw-series prediction endpoint that divides longer telemetry ranges
-  into consecutive 60-second windows.
-- Avoid raising an alert from one isolated anomalous window. Make the required
-  number of consecutive anomalous windows configurable, starting with two or
-  three.
-- Investigate combining anomaly probabilities across recent windows with a
-  rolling average or another time-aware score.
-- Decide how mixed fault predictions across consecutive windows should be
-  handled.
-- Return `insufficient_data` for windows without enough metric samples instead
-  of inventing telemetry.
-- Evaluate the alert rule on held-out episodes and compare false alarms,
-  missed incidents, and detection lead time against single-window alerts.
+- [x] Add a raw-series endpoint using 60-second windows and a 30-second stride.
+- [x] Add configurable rolling strict-majority confirmation.
+- [x] Make uncertain fault predictions abstain.
+- [x] Return `NO_CONSENSUS` for split votes.
+- [x] Return `INSUFFICIENT_DATA` instead of inventing missing telemetry.
+- [x] Evaluate x=2, x=3, and x=4 for false alerts, episode detection, and lead
+  time.
+- [ ] Compare probability averaging with majority voting on a new validation
+  set. Majority voting is the POC default because one overconfident mistake
+  receives only one vote.
+- [ ] Validate the chosen x against a new untouched profile or controlled
+  Kubernetes experiment. Current held-out results are exploratory because
+  they influenced the protocol design.
 
 ## Model validation
 
