@@ -83,3 +83,83 @@ class RawWindowPredictionResponse(PredictionResponse):
     engineered_features: dict[str, float]
     actual_class: FaultClass | None = None
     matches_actual: bool | None = None
+
+
+class RawSeriesPredictionRequest(BaseModel):
+    series_start: datetime
+    series_end: datetime
+    confirmation_windows: int = Field(default=3, ge=2)
+    baseline: PodBaseline
+    metrics: list[MetricSample] = Field(min_length=2)
+    logs: list[LogSample] = Field(default_factory=list)
+    events: list[KubernetesEventSample] = Field(default_factory=list)
+    expected_final_class: FaultClass | None = None
+
+
+class XWindowProtocolConfig(BaseModel):
+    window_seconds: int
+    stride_seconds: int
+    confirmation_windows: int
+    majority_required: int
+    uncertain_fault_policy: Literal["ABSTAIN"]
+
+
+class RawSeriesInfo(BaseModel):
+    series_start: datetime
+    series_end: datetime
+    windows_generated: int
+    warmup_windows: int
+
+
+class RawSeriesWindowResult(BaseModel):
+    index: int
+    window_start: datetime
+    window_end: datetime
+    data_status: Literal["VALID", "INSUFFICIENT_DATA"]
+    engineered_features: dict[str, float] | None
+    prediction: PredictionResponse | None
+    vote: str | None
+
+
+class XWindowDecisionResponse(BaseModel):
+    index: int
+    evaluated_at: datetime
+    window_indices: list[int]
+    vote_counts: dict[str, int]
+    abstain_count: int
+    status: Literal[
+        "INSUFFICIENT_DATA",
+        "NO_CONSENSUS",
+        "CONFIRMED_NORMAL",
+        "CONFIRMED_FAULT",
+    ]
+    confirmed_class: FaultClass | None
+    active_alert_class: FaultClass | None
+
+
+class AlertLifecycleEvent(BaseModel):
+    action: Literal["TRIGGERED", "CHANGED", "CLEARED"]
+    timestamp: datetime
+    previous_class: FaultClass | None
+    fault_class: FaultClass | None = Field(alias="class")
+    decision_index: int
+
+
+class RawSeriesSummary(BaseModel):
+    valid_windows: int
+    insufficient_windows: int
+    decisions_generated: int
+    no_consensus_decisions: int
+    final_status: str
+    active_alert_class: FaultClass | None
+    expected_final_class: FaultClass | None
+    matches_expected_final: bool | None
+
+
+class RawSeriesPredictionResponse(BaseModel):
+    protocol: XWindowProtocolConfig
+    series: RawSeriesInfo
+    windows: list[RawSeriesWindowResult]
+    decisions: list[XWindowDecisionResponse]
+    alert_events: list[AlertLifecycleEvent]
+    summary: RawSeriesSummary

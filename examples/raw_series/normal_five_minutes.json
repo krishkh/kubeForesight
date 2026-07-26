@@ -1,0 +1,29 @@
+{
+  "series_start": "2026-07-26T12:00:00Z",
+  "series_end": "2026-07-26T12:05:00Z",
+  "confirmation_windows": 3,
+  "baseline": {
+    "memory_bytes": 320000000,
+    "cpu_millicores": 160,
+    "latency_ms": 90
+  },
+  "metrics": [
+    {"timestamp":"2026-07-26T12:00:00Z","cpu_millicores":158,"cpu_limit_millicores":1000,"memory_bytes":318000000,"memory_limit_bytes":1200000000,"latency_ms":88},
+    {"timestamp":"2026-07-26T12:00:30Z","cpu_millicores":171,"cpu_limit_millicores":1000,"memory_bytes":323000000,"memory_limit_bytes":1200000000,"latency_ms":94},
+    {"timestamp":"2026-07-26T12:01:00Z","cpu_millicores":165,"cpu_limit_millicores":1000,"memory_bytes":321000000,"memory_limit_bytes":1200000000,"latency_ms":91},
+    {"timestamp":"2026-07-26T12:01:30Z","cpu_millicores":179,"cpu_limit_millicores":1000,"memory_bytes":326000000,"memory_limit_bytes":1200000000,"latency_ms":97},
+    {"timestamp":"2026-07-26T12:02:00Z","cpu_millicores":168,"cpu_limit_millicores":1000,"memory_bytes":324000000,"memory_limit_bytes":1200000000,"latency_ms":93},
+    {"timestamp":"2026-07-26T12:02:30Z","cpu_millicores":174,"cpu_limit_millicores":1000,"memory_bytes":327000000,"memory_limit_bytes":1200000000,"latency_ms":95},
+    {"timestamp":"2026-07-26T12:03:00Z","cpu_millicores":162,"cpu_limit_millicores":1000,"memory_bytes":322000000,"memory_limit_bytes":1200000000,"latency_ms":90},
+    {"timestamp":"2026-07-26T12:03:30Z","cpu_millicores":181,"cpu_limit_millicores":1000,"memory_bytes":328000000,"memory_limit_bytes":1200000000,"latency_ms":98},
+    {"timestamp":"2026-07-26T12:04:00Z","cpu_millicores":169,"cpu_limit_millicores":1000,"memory_bytes":325000000,"memory_limit_bytes":1200000000,"latency_ms":92},
+    {"timestamp":"2026-07-26T12:04:30Z","cpu_millicores":166,"cpu_limit_millicores":1000,"memory_bytes":323000000,"memory_limit_bytes":1200000000,"latency_ms":91}
+  ],
+  "logs": [
+    {"timestamp":"2026-07-26T12:00:10Z","log_level":"INFO","message":"request queue processed normally"},
+    {"timestamp":"2026-07-26T12:02:10Z","log_level":"INFO","message":"periodic reconciliation completed"},
+    {"timestamp":"2026-07-26T12:04:10Z","log_level":"DEBUG","message":"worker pool remains healthy"}
+  ],
+  "events": [],
+  "expected_final_class": "NORMAL"
+}

@@ -1,0 +1,19 @@
+{
+  "series_start": "2026-07-26T15:00:00Z",
+  "series_end": "2026-07-26T15:05:00Z",
+  "confirmation_windows": 3,
+  "baseline": {
+    "memory_bytes": 300000000,
+    "cpu_millicores": 150,
+    "latency_ms": 90
+  },
+  "metrics": [
+    {"timestamp":"2026-07-26T15:00:00Z","cpu_millicores":150,"cpu_limit_millicores":800,"memory_bytes":300000000,"memory_limit_bytes":1000000000,"latency_ms":90},
+    {"timestamp":"2026-07-26T15:00:30Z","cpu_millicores":155,"cpu_limit_millicores":800,"memory_bytes":302000000,"memory_limit_bytes":1000000000,"latency_ms":92},
+    {"timestamp":"2026-07-26T15:04:00Z","cpu_millicores":160,"cpu_limit_millicores":800,"memory_bytes":304000000,"memory_limit_bytes":1000000000,"latency_ms":94},
+    {"timestamp":"2026-07-26T15:04:30Z","cpu_millicores":158,"cpu_limit_millicores":800,"memory_bytes":303000000,"memory_limit_bytes":1000000000,"latency_ms":93}
+  ],
+  "logs": [],
+  "events": [],
+  "expected_final_class": null
+}

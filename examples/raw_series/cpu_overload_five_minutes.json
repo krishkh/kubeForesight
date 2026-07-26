@@ -1,0 +1,30 @@
+{
+  "series_start": "2026-07-26T13:00:00Z",
+  "series_end": "2026-07-26T13:05:00Z",
+  "confirmation_windows": 3,
+  "baseline": {
+    "memory_bytes": 420000000,
+    "cpu_millicores": 200,
+    "latency_ms": 120
+  },
+  "metrics": [
+    {"timestamp":"2026-07-26T13:00:00Z","cpu_millicores":310,"cpu_limit_millicores":1000,"memory_bytes":421000000,"memory_limit_bytes":1400000000,"latency_ms":160},
+    {"timestamp":"2026-07-26T13:00:30Z","cpu_millicores":430,"cpu_limit_millicores":1000,"memory_bytes":426000000,"memory_limit_bytes":1400000000,"latency_ms":230},
+    {"timestamp":"2026-07-26T13:01:00Z","cpu_millicores":560,"cpu_limit_millicores":1000,"memory_bytes":432000000,"memory_limit_bytes":1400000000,"latency_ms":340},
+    {"timestamp":"2026-07-26T13:01:30Z","cpu_millicores":690,"cpu_limit_millicores":1000,"memory_bytes":438000000,"memory_limit_bytes":1400000000,"latency_ms":480},
+    {"timestamp":"2026-07-26T13:02:00Z","cpu_millicores":810,"cpu_limit_millicores":1000,"memory_bytes":445000000,"memory_limit_bytes":1400000000,"latency_ms":670},
+    {"timestamp":"2026-07-26T13:02:30Z","cpu_millicores":900,"cpu_limit_millicores":1000,"memory_bytes":451000000,"memory_limit_bytes":1400000000,"latency_ms":850},
+    {"timestamp":"2026-07-26T13:03:00Z","cpu_millicores":955,"cpu_limit_millicores":1000,"memory_bytes":458000000,"memory_limit_bytes":1400000000,"latency_ms":1030},
+    {"timestamp":"2026-07-26T13:03:30Z","cpu_millicores":972,"cpu_limit_millicores":1000,"memory_bytes":463000000,"memory_limit_bytes":1400000000,"latency_ms":1180},
+    {"timestamp":"2026-07-26T13:04:00Z","cpu_millicores":981,"cpu_limit_millicores":1000,"memory_bytes":469000000,"memory_limit_bytes":1400000000,"latency_ms":1320},
+    {"timestamp":"2026-07-26T13:04:30Z","cpu_millicores":988,"cpu_limit_millicores":1000,"memory_bytes":474000000,"memory_limit_bytes":1400000000,"latency_ms":1480}
+  ],
+  "logs": [
+    {"timestamp":"2026-07-26T13:00:12Z","log_level":"INFO","message":"starting report aggregation"},
+    {"timestamp":"2026-07-26T13:01:42Z","log_level":"WARN","message":"worker cpu starved while draining request queue"},
+    {"timestamp":"2026-07-26T13:03:12Z","log_level":"ERROR","message":"cpu throttling delayed report aggregation"},
+    {"timestamp":"2026-07-26T13:04:20Z","log_level":"ERROR","message":"request deadline exceeded under sustained cpu pressure"}
+  ],
+  "events": [],
+  "expected_final_class": "CPU_OVERLOAD_RISK"
+}

@@ -1,0 +1,31 @@
+{
+  "series_start": "2026-07-26T14:00:00Z",
+  "series_end": "2026-07-26T14:05:00Z",
+  "confirmation_windows": 3,
+  "baseline": {
+    "memory_bytes": 400000000,
+    "cpu_millicores": 200,
+    "latency_ms": 120
+  },
+  "metrics": [
+    {"timestamp":"2026-07-26T14:00:00Z","cpu_millicores":210,"cpu_limit_millicores":1000,"memory_bytes":410000000,"memory_limit_bytes":1200000000,"latency_ms":125},
+    {"timestamp":"2026-07-26T14:00:30Z","cpu_millicores":220,"cpu_limit_millicores":1000,"memory_bytes":760000000,"memory_limit_bytes":1200000000,"latency_ms":160},
+    {"timestamp":"2026-07-26T14:01:00Z","cpu_millicores":720,"cpu_limit_millicores":1000,"memory_bytes":430000000,"memory_limit_bytes":1200000000,"latency_ms":510},
+    {"timestamp":"2026-07-26T14:01:30Z","cpu_millicores":230,"cpu_limit_millicores":1000,"memory_bytes":970000000,"memory_limit_bytes":1200000000,"latency_ms":190},
+    {"timestamp":"2026-07-26T14:02:00Z","cpu_millicores":850,"cpu_limit_millicores":1000,"memory_bytes":440000000,"memory_limit_bytes":1200000000,"latency_ms":840},
+    {"timestamp":"2026-07-26T14:02:30Z","cpu_millicores":240,"cpu_limit_millicores":1000,"memory_bytes":1090000000,"memory_limit_bytes":1200000000,"latency_ms":240},
+    {"timestamp":"2026-07-26T14:03:00Z","cpu_millicores":930,"cpu_limit_millicores":1000,"memory_bytes":450000000,"memory_limit_bytes":1200000000,"latency_ms":1120},
+    {"timestamp":"2026-07-26T14:03:30Z","cpu_millicores":250,"cpu_limit_millicores":1000,"memory_bytes":1130000000,"memory_limit_bytes":1200000000,"latency_ms":310},
+    {"timestamp":"2026-07-26T14:04:00Z","cpu_millicores":940,"cpu_limit_millicores":1000,"memory_bytes":460000000,"memory_limit_bytes":1200000000,"latency_ms":1260},
+    {"timestamp":"2026-07-26T14:04:30Z","cpu_millicores":260,"cpu_limit_millicores":1000,"memory_bytes":1150000000,"memory_limit_bytes":1200000000,"latency_ms":380}
+  ],
+  "logs": [
+    {"timestamp":"2026-07-26T14:00:20Z","log_level":"WARN","message":"heap pressure increased"},
+    {"timestamp":"2026-07-26T14:01:20Z","log_level":"WARN","message":"cpu starved while processing"},
+    {"timestamp":"2026-07-26T14:02:20Z","log_level":"ERROR","message":"memory allocation denied"},
+    {"timestamp":"2026-07-26T14:03:20Z","log_level":"ERROR","message":"request timeout under cpu pressure"},
+    {"timestamp":"2026-07-26T14:04:20Z","log_level":"WARN","message":"signals remain inconsistent"}
+  ],
+  "events": [],
+  "expected_final_class": null
+}
