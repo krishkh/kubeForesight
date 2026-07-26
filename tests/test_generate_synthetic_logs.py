@@ -3,6 +3,7 @@ import random
 import pytest
 
 from generate_synthetic_logs import (
+    BLIND_SEARCH_INDEXER_PROFILE,
     CATEGORIES,
     PROFILES,
     schedule_episodes,
@@ -80,6 +81,18 @@ def test_profiles_have_distinct_message_variants():
     # different variants at all, rather than all pointing at one default
     variants = [p["message_variant"] for p in PROFILES]
     assert len(set(variants)) == len(variants)
+
+
+def test_blind_profile_is_supported_but_excluded_from_development_profiles():
+    assert BLIND_SEARCH_INDEXER_PROFILE["name"] not in {
+        profile["name"] for profile in PROFILES
+    }
+    assert BLIND_SEARCH_INDEXER_PROFILE["message_variant"] == "search"
+    level, message = render_normal_message(
+        BLIND_SEARCH_INDEXER_PROFILE, random.Random(1)
+    )
+    assert level in {"INFO", "DEBUG", "WARN"}
+    assert any(word in message.lower() for word in ("search", "index", "segment"))
 
 
 def test_schedule_episodes_assigns_categories_cyclically():
@@ -720,6 +733,21 @@ def test_run_generation_covers_all_profiles_and_categories():
     assert profiles_seen == {p["name"] for p in PROFILES}
     categories_seen = {row["category"] for row in result["ground_truth"]}
     assert categories_seen == set(CATEGORIES)
+
+
+def test_run_generation_can_isolate_blind_profile():
+    result = run_generation(
+        sim_hours=2.0,
+        episodes_per_pod=4,
+        seed=20260726,
+        profiles=[BLIND_SEARCH_INDEXER_PROFILE],
+    )
+    assert {
+        row["profile"] for row in result["ground_truth"]
+    } == {"search-indexer"}
+    assert {
+        row["category"] for row in result["ground_truth"]
+    } == set(CATEGORIES)
 
 
 def test_run_generation_is_deterministic_for_same_seed():

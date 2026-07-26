@@ -78,6 +78,26 @@ PROFILES = [
     },
 ]
 
+# Pre-registered blind evaluation profile. It is deliberately excluded from
+# PROFILES so the development dataset and trained model cannot consume it by
+# default. See docs/design/11-blind-profile-preregistration.md.
+BLIND_SEARCH_INDEXER_PROFILE = {
+    "name": "search-indexer",
+    "namespaces": ["prod", "canary"],
+    "replica_count": 4,
+    "memory_baseline_bytes": 900 * 1024 * 1024,
+    "memory_limit_bytes": 3072 * 1024 * 1024,
+    "cpu_baseline_millicores": 600,
+    "cpu_limit_millicores": 2000,
+    "latency_baseline_ms": 220,
+    "probe_interval_s": 12,
+    "message_variant": "search",
+    "normal_cpu_peak_multiplier": 1.50,
+    "normal_memory_peak_multiplier": 1.22,
+    "normal_latency_peak_multiplier": 1.55,
+    "normal_load_period_s": 4200,
+}
+
 
 def schedule_episodes(num_episodes, categories, sim_duration_s, rng,
                        precursor_min_s=300.0, precursor_max_s=900.0,
@@ -372,12 +392,20 @@ NORMAL_MESSAGES_BY_VARIANT = {
         ("INFO", "Retry queue drained, 0 pending messages"),
         ("INFO", "Broker connectivity check passed: ready=true, status=200"),
     ],
+    "search": [
+        ("INFO", "Indexed document batch shard={n}"),
+        ("DEBUG", "Merged search segment in {rand_latency}ms"),
+        ("INFO", "Refreshed query cache generation={n}"),
+        ("INFO", "Replica synchronization checkpoint completed"),
+        ("INFO", "Search health endpoint returned ready=true"),
+    ],
 }
 
 BENIGN_WARN_MESSAGES_BY_VARIANT = {
     "transactional": "Graceful shutdown initiated, waiting for connections to drain",
     "batch": "Job queue backlog above soft threshold, scaling may be needed",
     "messaging": "Delivery retry scheduled after transient broker timeout",
+    "search": "Index refresh exceeded its soft duration target",
 }
 
 # benign WARNs should be rare in normal traffic (~1%), not a uniformly
@@ -428,12 +456,27 @@ PRECURSOR_TEMPLATES_BY_VARIANT = {
             (0.85, "broker ack delayed {latency}ms, health-check timeout imminent"),
         ],
     },
+    "search": {
+        "OOM_KILL_RISK": [
+            (0.0, "segment cache memory at {mem_pct}% of allocation"),
+            (0.85, "segment cache memory at {mem_pct}% of allocation, heap pressure high"),
+        ],
+        "CRASH_LOOP_RISK": [
+            (0.0, "indexing process exited during shard recovery"),
+            (0.5, "indexing process exited, back-off restarting shard worker"),
+        ],
+        "PROBE_FAILURE_RISK": [
+            (0.0, "search health response delayed {latency}ms"),
+            (0.85, "search health check deadline exceeded at {latency}ms"),
+        ],
+    },
 }
 
 CPU_TIMEOUT_TEMPLATES_BY_VARIANT = {
     "transactional": "request timeout after {latency}ms while calling db, cpu starved",
     "batch": "job queue lag {latency}ms, worker severely cpu starved",
     "messaging": "message dispatch delayed {latency}ms, severe cpu pressure",
+    "search": "query execution delayed {latency}ms, search worker cpu starved",
 }
 
 EVENT_MESSAGES = {
@@ -774,15 +817,18 @@ def write_csv(path, rows, fieldnames):
             writer.writerow(row)
 
 
-def run_generation(sim_hours, episodes_per_pod, seed):
+def run_generation(sim_hours, episodes_per_pod, seed, profiles=None):
     sim_duration_s = sim_hours * 3600
+    selected_profiles = PROFILES if profiles is None else profiles
 
     all_app_logs = []
     all_metrics = []
     all_events = []
     all_ground_truth = []
 
-    for pod_index, (pod_name, namespace, profile) in enumerate(build_pods(PROFILES)):
+    for pod_index, (pod_name, namespace, profile) in enumerate(
+        build_pods(selected_profiles)
+    ):
         app_log_rows, metric_rows, event_rows, ground_truth_rows = simulate_pod(
             pod_name, namespace, profile, sim_duration_s, episodes_per_pod,
             seed=seed + pod_index, category_offset=pod_index,
@@ -811,6 +857,11 @@ def parse_args(argv=None):
     parser.add_argument("--sim-hours", type=float, default=48.0)
     parser.add_argument("--episodes-per-pod", type=int, default=4)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--profile-set",
+        choices=["development", "blind-search-indexer"],
+        default="development",
+    )
     args = parser.parse_args(argv)
 
     if args.sim_hours <= 0:
@@ -823,7 +874,17 @@ def parse_args(argv=None):
 
 def main():
     args = parse_args(sys.argv[1:])
-    result = run_generation(args.sim_hours, args.episodes_per_pod, args.seed)
+    profiles = (
+        PROFILES
+        if args.profile_set == "development"
+        else [BLIND_SEARCH_INDEXER_PROFILE]
+    )
+    result = run_generation(
+        args.sim_hours,
+        args.episodes_per_pod,
+        args.seed,
+        profiles=profiles,
+    )
 
     write_csv(os.path.join(args.out_dir, "app_logs.csv"), result["app_logs"],
               ["timestamp", "pod_name", "namespace", "log_level", "message", "profile"])
